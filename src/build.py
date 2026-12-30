@@ -2,8 +2,7 @@
 """把 base.html + engine.js + 模型文案 合并为单文件游戏"""
 import json, re, os
 base = os.path.dirname(os.path.abspath(__file__))
-out_dir = os.path.join(os.path.dirname(base), "dist")
-os.makedirs(out_dir, exist_ok=True)
+# 输出：仓库根 index.html（唯一维护产物，本地与 Pages 同源）
 html = open(os.path.join(base, "base.html"), encoding="utf-8").read()
 js = open(os.path.join(base, "engine.js"), encoding="utf-8").read()
 content = json.load(open(os.path.join(base, "content_raw.json"), encoding="utf-8"))
@@ -33,6 +32,6 @@ js = js.replace("__CONTENT__", json.dumps(flat, ensure_ascii=False))
 js = js.replace("__REVIEW__", json.dumps(review, ensure_ascii=False))
 html = html.replace('<script src="game.js"></script>', "<script>\n" + js + "\n</script>")
 
-dest = os.path.join(out_dir, "编辑软件_序章.html")
+dest = os.path.join(os.path.dirname(base), "index.html")
 open(dest, "w", encoding="utf-8").write(html)
 print("built:", dest, os.path.getsize(dest), "bytes")

@@ -1,0 +1,17 @@
+{
+  "name": "编辑软件 · 序章",
+  "short_name": "编辑软件",
+  "description": "一个来历不明的修图软件：从照片里裁掉的，会从现实里消失。纯前端单文件叙事游戏，多结局。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#20242b",
+  "theme_color": "#2b6cb0",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

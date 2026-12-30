@@ -27,15 +27,15 @@ src/     引擎与构建源码
   engine.js          游戏引擎（绘制/窗口系统/结局规则）
   content_raw.json   叙事内容（照片笔记/事件/评论/UI文案/结局文本）
   review_raw.json    数值规则复核与差异日志文案
-  build.py           打包脚本：注入内容 → 输出 dist/
-dist/    可直接游玩的成品
+  build.py           打包脚本：注入内容 → 输出仓库根 output/
+dist/    发布版成品（与 output 同步）
 ```
 
 ## 构建
 
 ```bash
 cd src
-python build.py   # 输出 dist/编辑软件_序章.html
+python build.py   # 输出仓库根 output/编辑软件_序章.html
 node --check engine.js   # 语法校验
 ```
 

@@ -181,17 +181,18 @@ function likeCount(){return Math.round((20+S.vars.spread*30+S.vars.net*4)*rnd(.6
 function publish(){if(S.ending)return;
   const st=curPend();
   const cv=$("#cvW");
-  /* 机制：第3天起发布的内容自动带"下载地址"水印——世界开始注意到这个软件 */
-  const wm=S.day>=3;
-  if(wm){const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.fillStyle="rgba(10,12,16,.55)";c.fillRect(0,cv.height-24,cv.width,24);c.fillStyle="#e2e8f0";c.font="11px monospace";c.fillText("编辑软件 v2.3.1 · 下载 editsoft.ink/get",8,cv.height-8);}
+  /* 机制：每张发布图右下角都带"下载地址"角标——别人顺着它找来，是扩散的源头 */
+  const wm=true;
+  if(wm){const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);const txt="editsoft.ink/get";c.font="10px monospace";const tw=c.measureText(txt).width;const bx=cv.width-tw-12,by=cv.height-18;c.fillStyle="rgba(10,12,16,.65)";c.fillRect(bx-4,by-10,tw+8,15);c.fillStyle="#cbd5e0";c.fillText(txt,bx,by+1);}
   const img=cv.toDataURL("image/jpeg",.6);
   if(wm)drawPhoto(cv,S.cur,st,false);
   const post={id:"post"+Date.now(),pid:S.cur,title:`${PHOTOS[S.cur].cap}（已编辑）`,img,likes:likeCount(),comments:genComments(),del:false,wm};
   S.posts.unshift(post);
-  /* qwen4 tweak：正反馈曲线；带水印的帖子额外+16传播（别人顺着地址找来了） */
-  S.vars.spread=clamp(S.vars.spread+Math.log2(post.likes)+S.vars.spread*0.25+(wm?16:0),0,100);
+  /* qwen4 tweak：正反馈曲线；水印帖额外+16传播（顺着下载地址来的） */
+  S.vars.spread=clamp(S.vars.spread+Math.log2(post.likes)+S.vars.spread*0.25+16,0,100);
   S.vars.net=clamp(S.vars.net+8,0,100);
-  if(wm&&!S.flags.wmSeen){S.flags.wmSeen=1;MSGS.push({t:`第${S.day}天`,text:"评论区第一次出现不是夸照片的留言：\"上面那个下载地址是真的吗？\"",sys:true});const n=$("#msgN");n.textContent=MSGS.filter(m=>!m.read).length;$("#tbMsg").classList.add("active");}
+  if(!S.flags.pubDay)S.flags.pubDay=S.day;
+  if(!S.flags.wmSeen){S.flags.wmSeen=1;MSGS.push({t:`第${S.day}天`,text:"评论区第一条留言不是夸照片的：\"上面那个下载地址是真的吗？\"",sys:true});const n=$("#msgN");n.textContent=MSGS.filter(m=>!m.read).length;$("#tbMsg").classList.add("active");}
   if(!S.flags.firstPub){S.flags.firstPub=1;pushEvent("publish_first");}
   else if(S.posts.length>=3&&!S.flags.pubMany){S.flags.pubMany=1;pushEvent("publish_many");}
   if(post.likes>1500&&!S.flags.viral){S.flags.viral=1;pushEvent("post_viral");}
@@ -335,14 +336,17 @@ function ctx(){return{
   selfErased:S.world.erased.includes("self")?1:0,
   published:S.posts.length,saves:S.saves||0,
   wms:S.posts.filter(p=>p.wm).length,
+  pubAge:S.day-(S.flags.pubDay||99),
+  brightMax:Math.max(100,...Object.values(S.world.bright||{})),
   showedFamily:S.flags.showFam?1:0,delComments:S.flags.delComments?1:0,
 }}
-/* qwen4 复核采纳版：无名需已付代价、潘多拉与崩塌互斥、回归需真门槛 */
+/* qwen4 复核采纳版：无名需已付代价、潘多拉双路线（狂发 / 发一张让它烧三天）、崩塌与互斥、回归需真门槛 */
 function rules(){
   const c=ctx(),f=S.flags;
   return[
     ["无名", c.selfErased&& (c.distort>=45||c.rel.family<40||c.rel.friends<40)],
-    ["潘多拉", c.spread>=50&&c.published>=4&&c.wms>=2&&c.distort<85],
+    ["潘多拉", c.spread>=50&&c.distort<85&&(c.published>=4||(c.published>=1&&c.pubAge>=3))],
+    ["闪耀世界", c.brightMax>=280],
     ["崩塌", c.distort>85&&c.spread<70],
     ["沉溺", c.keep>=48&&c.saves>=5&&c.spread<25],
     ["回归", c.showedFamily&&c.rel.family>=85&&c.rel.friends>=55],
@@ -436,12 +440,12 @@ function buildDesk(){
   refreshLogIcon();
 }
 /* 结局图鉴：跨周目收集，桌面 txt 入口 */
-const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置"];
-function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.lastChild;if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/6).txt`;}}
+const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置","闪耀世界"];
+function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.lastChild;if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/${END_ORDER.length}).txt`;}}
 function showEndLog(){let n=0,rows="";
   for(const id of END_ORDER){const f=!!META.found[id];if(f)n++;
     rows+=`<div style="margin:7px 0;padding:7px 9px;border:1px solid ${f?"#3a4556":"#2a3140"};border-radius:6px"><b style="color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391;font-size:10px">已收录</span>':' <span style="color:#4a5568;font-size:10px">未抵达</span>'}</b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${f?(END[id]&&END[id].popup)||"":""}</div></div>`;}
-  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/6 · 返回桌面不会删除这里的字。</div>${rows}${n===6?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">六种人生都被你活完了。它该走了。</div>':""}`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
+  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/${END_ORDER.length} · 返回桌面不会删除这里的字。</div>${rows}${n===END_ORDER.length?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">所有人生都被你活完了。它该走了。</div>':""}`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
   refreshLogIcon();
 }
 function clock(){const d=new Date();$("#clock").innerHTML=`${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}<br><span style="color:#9aa5b5">第 ${S.day} 天 · ${d.getDate()}/${d.getMonth()+1}</span>`;setTimeout(clock,20000);}

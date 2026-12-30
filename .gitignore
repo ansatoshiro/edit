@@ -4,3 +4,4 @@ Thumbs.db
 process/
 __pycache__/
 *.pyc
+dist/

@@ -1,0 +1,499 @@
+"use strict";
+/* 《编辑软件》 v0.1 —— 千问Go! × qwen4-35b-a3b 联合制作 */
+/* ============================================================
+   数据注入位（build.py 替换）：CONTENT / REVIEW
+   ============================================================ */
+const CONTENT = __CONTENT__;
+const REVIEW  = __REVIEW__;
+
+/* ---------- 全局状态 ---------- */
+const SAVEKEY="editsoft_save_v1";
+/* 元存档：跨周目保留，记录已解锁结局，返回桌面不清除 */
+const METAKEY="editsoft_meta_v1";
+function loadMeta(){try{return JSON.parse(localStorage.getItem(METAKEY))||{found:{},runs:0}}catch(e){return{found:{},runs:0}}}
+function saveMeta(m){try{localStorage.setItem(METAKEY,JSON.stringify(m))}catch(e){}}
+let META=loadMeta();
+let S = null;
+let cropMode=false,c0=null;
+function newState(){return{
+  day:1, saved:false,
+  vars:{spread:0,keep:0,distort:0,fam:70,frn:60,net:50},
+  flags:{},            // showFamily / delComments / eraseself ...
+  world:{erased:[], blur:{}, bright:{}, sat:{}},   // 已保存的"现实"
+  posts:[],            // {id,pid,title,img,likes,comments:[{who,text,hot}],del:boolean}
+  seenEvents:{},       // 已推送事件
+  ending:null,
+  cur:"p1", pend:null
+};}
+function newPend(pid){return{crop:null,bright:100,sat:100,blur:{},erased:[]};}
+function save(){try{localStorage.setItem(SAVEKEY,JSON.stringify(S));}catch(e){}}
+function load(){try{const d=localStorage.getItem(SAVEKEY);if(d){S=JSON.parse(d);
+  /* 修复 qwen4 审查 bug#3：旧存档字段补齐，防止结构变更后抛 TypeError */
+  const n=newState();for(const k of Object.keys(n))if(S[k]===undefined)S[k]=n[k];
+  for(const k of Object.keys(n.vars))if(S.vars[k]===undefined)S.vars[k]=n.vars[k];
+  S.world=S.world||n.world;S.world.erased=S.world.erased||[];S.world.blur=S.world.blur||{};
+  S.flags=S.flags||{};S.posts=S.posts||[];S.seenEvents=S.seenEvents||{};
+  return true;}}catch(e){}return false;}
+
+/* ---------- 工具 ---------- */
+const $=s=>document.querySelector(s);
+const el=(t,c,h)=>{const n=document.createElement(t);if(c)n.className=c;if(h!=null)n.innerHTML=h;return n;};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const LOG=CONTENT, EVT=LOG.events, CMT=LOG.comments, UI=LOG.ui, END=LOG.endings;
+
+/* ---------- 人物/对象注册表 ---------- */
+const PEOPLE={
+  mom :{name:"妈妈", rel:"fam", hue:"#b8705a"},
+  dad :{name:"爸爸", rel:"fam", hue:"#5a7a9b"},
+  self:{name:"我",   rel:"self",hue:"#7a8b5a"},
+  dog :{name:"豆豆", rel:"fam", hue:"#a9825a"},
+  azhe:{name:"阿哲", rel:"frn", hue:"#6a5a9b"},
+  grandma:{name:"奶奶",rel:"fam",hue:"#9b7a5a"},
+  boss:{name:"主管", rel:"frn",hue:"#4a5a6a"},
+};
+const ERASE_EVENT={mom:"erase_mom",dad:"erase_dad",dog:"erase_dog",azhe:"erase_azhe",grandma:"erase_grandma",self:"mirror_self",boss:"blur_person"};
+
+/* ---------- 场景绘制（分层矢量照片） ---------- */
+/* 每张照片: {w,h,bg(ctx),ents:[{id,label,x,y,w,h,draw(ctx,alpha)}]} */
+function fig(ctx,x,y,w,h,color,o={}){ /* 人形剪影 */
+  const hd=w*0.42, hy=y+h*0.06;
+  ctx.fillStyle=color;
+  ctx.beginPath();ctx.ellipse(x+w/2,hy+hd/2,hd/2,hd/2*1.08,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x+w*0.16,y+h);ctx.quadraticCurveTo(x+w*0.1,y+h*0.42,x+w*0.5,y+h*0.32);
+  ctx.quadraticCurveTo(x+w*0.9,y+h*0.42,x+w*0.84,y+h);ctx.closePath();ctx.fill();
+  if(o.arm){ctx.strokeStyle=color;ctx.lineWidth=w*0.12;ctx.beginPath();ctx.moveTo(x+w*0.2,y+h*0.5);ctx.lineTo(x-w*0.15,y+h*0.34);ctx.stroke();}
+}
+function dog(ctx,x,y,w,h){ctx.fillStyle="#a9825a";ctx.beginPath();ctx.ellipse(x+w/2,y+h*0.62,w*0.42,h*0.3,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(x+w*0.82,y+h*0.34,w*0.18,h*0.2,0.4,0,Math.PI*2);ctx.fill();ctx.fillRect(x+w*0.16,y+h*0.8,w*0.08,h*0.2);ctx.fillRect(x+w*0.6,y+h*0.8,w*0.08,h*0.2);ctx.beginPath();ctx.moveTo(x+w*0.74,y+h*0.2);ctx.lineTo(x+w*0.86,y+h*0.05);ctx.lineTo(x+w*0.92,y+h*0.24);ctx.fill();}
+function plant(ctx,x,y,w,h){ctx.fillStyle="#8a6a4a";ctx.fillRect(x+w*0.28,y+h*0.62,w*0.44,h*0.38);ctx.strokeStyle="#4a7a4a";ctx.lineWidth=Math.max(2,w*0.06);for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(x+w*0.5,y+h*0.64);ctx.quadraticCurveTo(x+w*(0.15+i*0.18),y+h*0.35,x+w*(0.05+i*0.22),y+h*0.08);ctx.stroke();}}
+function sofa(ctx,x,y,w,h,c="#7a6a58"){ctx.fillStyle=c;ctx.fillRect(x,y,w,h*0.4);ctx.fillRect(x,y+h*0.4,w,h*0.5);ctx.fillStyle=c;ctx.fillRect(x-w*0.04,y+h*0.25,w*0.08,h*0.7);ctx.fillRect(x+w*0.96,y+h*0.25,w*0.08,h*0.7);}
+function windowBox(ctx,x,y,w,h,c="#bcd3e6"){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);ctx.strokeStyle="#f5f0e8";ctx.lineWidth=Math.max(3,w*0.05);ctx.strokeRect(x,y,w,h);ctx.beginPath();ctx.moveTo(x+w/2,y);ctx.lineTo(x+w/2,y+h);ctx.moveTo(x,y+h/2);ctx.lineTo(x+w,y+h/2);ctx.stroke();}
+function tv(ctx,x,y,w,h){ctx.fillStyle="#3a3532";ctx.fillRect(x,y,w,h);const g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,"#9fb8c8");g.addColorStop(.5,"#6a7f90");g.addColorStop(1,"#b8c8d0");ctx.fillStyle=g;ctx.fillRect(x+w*.05,y+h*.07,w*.9,h*.8);for(let i=0;i<9;i++){ctx.fillStyle=`rgba(255,255,255,${.05+.15*((i*5)%9)/8})`;ctx.fillRect(x+w*.05,y+h*(i/9),w*.9,2);}}
+/* 天际线/电视雪花必须确定性绘制：滑杆拖动时逐帧重绘，随机值会让楼群闪烁"蹦迪" */
+function citySky(ctx,x,y,w,h){ctx.fillStyle="#5a6a80";for(let i=0;i<9;i++){const bw=w*(.06+.07*(((i*7)%9)/8)),bh=h*(.3+.65*(((i*5)%9)/8));ctx.fillStyle=i%2?"#556478":"#5a6a80";ctx.fillRect(x+i*w/9,y+h-bh,bw,bh);}}
+function wall(ctx,c1,c2){const g=ctx.createLinearGradient(0,0,0,315);g.addColorStop(0,c1);g.addColorStop(1,c2);ctx.fillStyle=g;ctx.fillRect(0,0,420,315);}
+
+const PHOTOS={
+p1:{cap:"全家福·站好",ents:["mom","dad","self","dog"],bg:c=>{wall(c,"#d8c3a5","#c4ab8a");sofa(c,40,150,340,120);c.fillStyle="#8a6f52";c.fillRect(0,270,420,45);c.strokeStyle="#a08a6a";c.lineWidth=6;c.strokeRect(300,30,90,70);},
+   ent:{mom:c=>fig(c,70,140,58,95,"#b8705a"),dad:c=>fig(c,150,115,62,120,"#5a7a9b",{arm:1}),self:c=>fig(c,230,130,55,105,"#7a8b5a"),dog:c=>dog(c,300,205,70,60)}},
+p2:{cap:"别帮我收拾",ents:["desk","plant"],bg:c=>{wall(c,"#9aa3ad","#7f8994");c.fillStyle="#5a4a3c";c.fillRect(0,230,420,85);windowBox(c,250,40,140,150);c.fillStyle="#8a7258";c.fillRect(30,150,200,90);c.fillStyle="#c8b8a0";c.fillRect(45,135,50,15);c.fillStyle="#6a5a48";c.fillRect(30,240,200,12);},
+   ent:{desk:null,plant:c=>plant(c,262,120,90,110)}},
+p3:{cap:"他说到一半",ents:["azhe","reflect"],bg:c=>{wall(c,"#4a4038","#2f2a26");windowBox(c,190,20,220,200,"#9fb8c8");c.fillStyle="#6a5240";c.fillRect(40,215,170,14);c.fillStyle="#556"; c.beginPath();c.ellipse(125,250,60,26,0,0,Math.PI*2);c.fill();c.fillStyle="#3a4a5a";c.fillRect(60,120,80,100);},
+   ent:{azhe:c=>fig(c,78,105,62,115,"#6a5a9b"),reflect:c=>{c.save();c.globalAlpha=.4;fig(c,300,95,48,90,"#2a3a4a");c.restore();}}},
+p4:{cap:"格子间，早上",ents:["boss","po"],bg:c=>{wall(c,"#b8bfc8","#9aa3ad");c.fillStyle="#7a828c";c.fillRect(0,190,420,20);c.fillStyle="#6a727c";c.fillRect(40,110,180,80);c.fillStyle="#2f353c";c.fillRect(90,120,80,55);c.fillStyle="#e8ecf0";c.fillRect(250,60,140,130);c.fillStyle="#8a929c";c.fillRect(0,215,420,100);},
+   ent:{boss:c=>fig(c,290,90,66,130,"#4a5a6a",{arm:1}),po:c=>plant(c,210,150,50,60)}},
+p5:{cap:"衣服在响",ents:["line","city"],bg:c=>{const g=c.createLinearGradient(0,0,0,315);g.addColorStop(0,"#e8a87c");g.addColorStop(.5,"#c88a78");g.addColorStop(1,"#6a6a80");c.fillStyle=g;c.fillRect(0,0,420,230);c.fillStyle="#4a4a58";c.fillRect(0,230,420,85);},
+   ent:{line:c=>{c.strokeStyle="#3a3a42";c.lineWidth=3;c.beginPath();c.moveTo(20,90);c.quadraticCurveTo(210,130,400,85);c.stroke();c.fillStyle="#e8e4dc";c.fillRect(160,105,60,80);c.strokeStyle="#3a3a42";c.lineWidth=2;c.beginPath();c.moveTo(170,105);c.lineTo(178,96);c.moveTo(210,105);c.lineTo(216,94);c.stroke();},city:c=>citySky(c,40,150,340,80)}},
+p6:{cap:"老屋，夏天",ents:["grandma","tv"],bg:c=>{wall(c,"#b09a78","#8f7c5e");c.fillStyle="#6a5a44";c.fillRect(0,250,420,65);c.strokeStyle="#7a6a50";c.lineWidth=5;c.strokeRect(30,40,80,110);},
+   ent:{grandma:c=>{fig(c,130,140,58,95,"#9b7a5a");c.fillStyle="#7a6a58";c.fillRect(118,170,84,70);c.fillStyle="#5a4a3c";c.fillRect(122,175,8,60);c.fillRect(190,175,8,60);},tv:c=>tv(c,270,150,120,95)}},
+p7:{cap:"镜子起雾",ents:["self"],bg:c=>{wall(c,"#8fa3ad","#77898f");c.fillStyle="#d8e0e2";c.beginPath();c.moveTo(70,60);c.lineTo(350,40);c.lineTo(360,280);c.lineTo(80,290);c.closePath();c.fill();c.strokeStyle="#b0bcc0";c.lineWidth=4;c.stroke();c.fillStyle="rgba(240,246,248,.55)";c.beginPath();c.ellipse(300,150,40,60,.3,0,Math.PI*2);c.fill();},
+   ent:{self:c=>{c.save();fig(c,180,90,70,150,"#6a7a80");c.fillStyle="rgba(240,246,248,.4)";c.beginPath();c.ellipse(300,150,40,60,.3,0,Math.PI*2);c.fill();c.restore();}}},
+p8:{cap:"妈的三条消息",ents:["bubble"],bg:c=>{c.fillStyle="#11161c";c.fillRect(0,0,420,315);c.fillStyle="#1c242e";c.fillRect(30,20,360,275);c.fillStyle="#9aa8b8";c.font="13px sans-serif";c.fillText("23:41 · 妈妈",50,50);},
+   ent:{bubble:c=>{const msgs=["吃了吗","工作忙不忙","睡了吗"];msgs.forEach((m,i)=>{const y=80+i*64;c.fillStyle="#2c3846";c.beginPath();c.roundRect(50,y,190,44,14);c.fill();c.fillStyle="#dbe4ee";c.font="15px sans-serif";c.fillText(m,68,y+28);});c.fillStyle="#2c3846";c.beginPath();c.roundRect(50,272,150,26,12);c.fill();c.fillStyle="#7f8b99";c.font="12px sans-serif";c.fillText("对方正在输入…",62,289);}}},
+};
+const PHOTO_IDS=Object.keys(PHOTOS);
+const THUMBS={};
+PHOTO_IDS.forEach(id=>{const cv=document.createElement("canvas");cv.width=120;cv.height=90;const c=cv.getContext("2d");c.save();c.scale(120/420,90/315);PHOTOS[id].bg(c);Object.values(PHOTOS[id].ent).forEach(f=>f&&f(c));c.restore();THUMBS[id]=cv.toDataURL();});
+
+/* ---------- 渲染 ---------- */
+function entAlpha(id,st){ if(S.world.erased.includes(id)||st.erased.includes(id))return 0; return 1;}
+function drawPhoto(cv,pid,st,real){
+  const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);
+  const P=PHOTOS[pid];
+  const br=st.bright/100,sa=st.sat/100;
+  c.filter=`brightness(${br}) saturate(${sa})`;
+  c.save();
+  if(st.crop){const{cx,cy,cw,ch}=st.crop;const sx=Math.min(cv.width/cw,8),sy=Math.min(cv.height/ch,8);c.translate(-cx*sx,-cy*sy);c.scale(sx,sy);}
+  P.bg(c);
+  for(const[id,fn]of Object.entries(P.ent)){
+    if(!fn)continue;
+    const a=entAlpha(id,st); if(!a)continue;
+    const bl=st.blur[id]||0;
+    c.save();c.globalAlpha=clamp(1-bl/160,.15,1);if(bl>4)c.filter=`blur(${bl/12}px)`;fn(c);c.restore();
+  }
+  c.restore();c.filter="none";
+  if(real){/* 现实预览的重影噪点由 #gri 叠加 */}
+}
+function curPend(){if(!S.pend||S.pend.pid!==S.cur)S.pend=Object.assign(newPend(S.cur),{pid:S.cur});return S.pend;}
+function worldPend(){/* 现实 = 已保存状态 */
+  return{crop:null,bright:(S.world.bright||{})[S.cur]||100,sat:(S.world.sat||{})[S.cur]||100,blur:{...S.world.blur},erased:[...S.world.erased]};
+}
+function render(){
+  const st=curPend();
+  drawPhoto($("#cvW"),S.cur,st,false);
+  drawPhoto($("#cvP"),S.cur,worldPend(),true);
+  $("#capW").textContent=PHOTOS[S.cur].cap;
+  $("#capP").textContent=PHOTOS[S.cur].cap;
+  $("#edPath").textContent=`C:\\Users\\me\\Pictures\\${S.cur}.png`;
+  $("#gri").style.opacity=clamp(S.vars.distort/100*0.9,0,0.9);
+  $("#prevHint").textContent=`画面内尚存 ${countEnts(S.cur,worldPend())} 个对象 · 失真 ${Math.round(S.vars.distort)}%`;
+  /* 模糊滑杆（人物） */
+  const box=$("#entList");box.innerHTML="";
+  const P=PHOTOS[S.cur];
+  for(const id of Object.keys(P.ent)){
+    if(!P.ent[id])continue;
+    if(S.world.erased.includes(id)||st.erased.includes(id))continue;
+    const who=PEOPLE[id]?PEOPLE[id].name:(id==="bubble"?"消息气泡":id==="reflect"?"倒影":id==="tv"?"电视":id==="plant"?"绿植":id==="po"?"绿萝":id==="line"?"晾衣绳":id==="city"?"城市":id==="desk"?"书桌":id);
+    const d=el("div","slider");
+    d.innerHTML=`<label><span>模糊 · ${who}</span><b>${st.blur[id]||0}%</b></label><input type="range" min="0" max="100" value="${st.blur[id]||0}"><div class="hint">${(st.blur[id]||0)>60?"离你越来越远":""}</div>`;
+    const inp=d.querySelector("input");
+    /* 修复 qwen4 审查 bug#2：滑杆拖动中不再整体 render，避免 input 被销毁重建 */
+    inp.oninput=()=>{st.blur[id]=+inp.value;d.querySelector("b").textContent=inp.value+"%";d.querySelector(".hint").textContent=(st.blur[id]>60)?"离你越来越远":"";drawPhoto($("#cvW"),S.cur,st,false);drawPhoto($("#cvP"),S.cur,worldPend(),true);};
+    box.appendChild(d);
+  }
+  $("#vB").textContent=st.bright+"%";$("#vS").textContent=st.sat+"%";
+  $("#sB").value=st.bright;$("#sS").value=st.sat;
+  $("#hB").textContent=UI.tip_brightness;$("#hS").textContent=UI.tip_saturation;
+  $("#hC").textContent=UI.tip_crop;$("#cropHint").textContent=st.crop?`已裁剪 ${Math.round(st.crop.cw/420*100)}% 画面`:"点击裁剪后框选保留区域";
+  /* qwen4 生成的照片笔记：细节 + 各对象描述，消失的对象划线 */
+  const info=$("#photoInfo");if(info){const pn=(LOG.photos||{})[S.cur]||{};
+    let html=`<h4>照片笔记</h4><div style="font-size:12px;color:#4a5568;line-height:1.7">${pn.detail||""}</div>`;
+    for(const e of (PHOTOS[S.cur].ents||[])){
+      const d=(pn.ents||{})[e];if(!d)continue;
+      const gone=S.world.erased.includes(e);
+      html+=`<div style="font-size:11.5px;color:${gone?"#a0aec0":"#718096"};margin-top:6px;${gone?"text-decoration:line-through":""}">${PEOPLE[e]?PEOPLE[e].name:e} · ${d}</div>`;
+    }
+    info.innerHTML=html;}
+  /* 缩略图 */
+  const gb=$("#galleryBox");gb.innerHTML="<h4>相册</h4>";
+  PHOTO_IDS.forEach(id=>{const i=el("img","",null);i.src=THUMBS[id];i.style.cssText=`width:96px;height:72px;object-fit:cover;border:2px solid ${id===S.cur?"var(--acc)":"transparent"};cursor:default;margin:2px 4px 2px 0;border-radius:4px;`;
+    const al=S.world.erased.filter(e=>PHOTOS[id].ents.includes(e)).length;
+    if(al)i.title=`${al} 个对象已从这张照片消失`;
+    i.onclick=()=>{S.cur=id;S.pend=null;render();save();};gb.appendChild(i);});
+  renderEcho();renderMsg();dbg();
+}
+function countEnts(pid,st){return PHOTOS[pid].ents.filter(e=>PHOTOS[pid].ent[e]&&!st.erased.includes(e)).length;}
+
+/* ---------- Echo ---------- */
+function genComments(post){
+  const v=S.vars,pool=[];
+  const add=(arr,n)=>{for(let i=0;i<n;i++)pool.push({who:pick(["@像素清洁工","@深夜冲浪","@旧照片收藏","@三号楼老王","@路人甲","@新闻观察","@阿哲","@小宇","@匿名家属","@吃瓜队长"]),text:pick(arr),hot:false});};
+  add(CMT.edit_tech,3);add(CMT.suspect,2);
+  if(v.distort>40)add(CMT.scary,2);else add(CMT.troll,2);
+  if(v.spread>50){add(CMT.news,2);add(CMT.hype,2);}else add(CMT.spread,2);
+  if(v.fam<45||S.world.erased.some(e=>["mom","dad","grandma","dog"].includes(e)))add(CMT.warm,3);
+  pool.forEach(x=>{if(Math.random()<v.distort/160)x.hot=true;});
+  return pool.slice(0,8);
+}
+function likeCount(){return Math.round((20+S.vars.spread*30+S.vars.net*4)*rnd(.6,1.6));}
+function publish(){if(S.ending)return;
+  const st=curPend();
+  const cv=$("#cvW");
+  /* 机制：第3天起发布的内容自动带"下载地址"水印——世界开始注意到这个软件 */
+  const wm=S.day>=3;
+  if(wm){const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.fillStyle="rgba(10,12,16,.55)";c.fillRect(0,cv.height-24,cv.width,24);c.fillStyle="#e2e8f0";c.font="11px monospace";c.fillText("编辑软件 v2.3.1 · 下载 editsoft.ink/get",8,cv.height-8);}
+  const img=cv.toDataURL("image/jpeg",.6);
+  if(wm)drawPhoto(cv,S.cur,st,false);
+  const post={id:"post"+Date.now(),pid:S.cur,title:`${PHOTOS[S.cur].cap}（已编辑）`,img,likes:likeCount(),comments:genComments(),del:false,wm};
+  S.posts.unshift(post);
+  /* qwen4 tweak：正反馈曲线；带水印的帖子额外+16传播（别人顺着地址找来了） */
+  S.vars.spread=clamp(S.vars.spread+Math.log2(post.likes)+S.vars.spread*0.25+(wm?16:0),0,100);
+  S.vars.net=clamp(S.vars.net+8,0,100);
+  if(wm&&!S.flags.wmSeen){S.flags.wmSeen=1;MSGS.push({t:`第${S.day}天`,text:"评论区第一次出现不是夸照片的留言：\"上面那个下载地址是真的吗？\"",sys:true});const n=$("#msgN");n.textContent=MSGS.filter(m=>!m.read).length;$("#tbMsg").classList.add("active");}
+  if(!S.flags.firstPub){S.flags.firstPub=1;pushEvent("publish_first");}
+  else if(S.posts.length>=3&&!S.flags.pubMany){S.flags.pubMany=1;pushEvent("publish_many");}
+  if(post.likes>1500&&!S.flags.viral){S.flags.viral=1;pushEvent("post_viral");}
+  checkEnding();save();render();
+}
+function renderEcho(){
+  const f=$("#feed");f.innerHTML="";
+  $("#echoBadge").textContent=`粉丝 ${120+S.vars.spread*80+Math.round(rnd(0,3))}`;
+  if(!S.posts.length){f.innerHTML=`<div class="empty">还没有发布任何内容。<br>回声 Echo · 你的动态会出现在这里</div>`;return;}
+  S.posts.forEach(p=>{
+    const d=el("div","post");
+    d.innerHTML=`<div class="ph">me · 第${Math.max(1,S.day-(S.posts.indexOf(p)))}天 · ${p.title}</div><img src="${p.img}" style="display:block;width:100%">
+      <div class="acts"><span class="like">♡ ${p.likes}</span><span>💬 ${p.comments.length}</span><span class="mini" data-del="${p.id}">删除评论</span></div>`;
+    const wrap=el("div");
+    p.comments.forEach(c=>{const cc=el("div","cm"+(c.hot?" hot":""));cc.innerHTML=`<span class="who">${c.who}</span><span>${c.text}</span>`;wrap.appendChild(cc);});
+    if(p.del){const z=el("div","cm");z.innerHTML=`<span class="who">系统</span><span style="color:#a0aec0">评论已清空（${S.vars.distort>60?"但没有完全清空":""}）</span>`;wrap.appendChild(z);}
+    d.appendChild(wrap);
+    d.querySelector(".like").onclick=e=>{e.currentTarget.textContent=`♥ ${p.likes+1}`;p.likes++;save();};
+    d.querySelector("[data-del]").onclick=()=>{if(p.del)return;p.del=true;p.comments=[];S.vars.net=clamp(S.vars.net-6,0,100);S.vars.distort=clamp(S.vars.distort+12,0,100);S.flags.delComments=1;pushEvent("del_comments");toast("评论已删除。但有些话已经说给别人听过了。");checkEnding();save();render();};
+    f.appendChild(d);
+  });
+}
+/* ---------- 消息中心 ---------- */
+let MSGS=[];
+function pushEvent(key){
+  if(!EVT[key]||S.seenEvents[key+"_"+S.day])return;
+  S.seenEvents[key+"_"+S.day]=1;
+  MSGS.push({t:`第${S.day}天`,text:EVT[key],sys:false});
+  const n=$("#msgN");n.textContent=MSGS.filter(m=>!m.read).length;
+  $("#tbMsg").classList.add("active");
+}
+function pushDaily(){
+  const diff=curPend();
+  MSGS.push({t:`第${S.day}天`,text:UI.toast_daily.template.replace("{day}",S.day).replace("{changes}",S.posts.length).replace("{drift}",S.world.erased.length),sys:true,read:true});
+  const v=S.vars;
+  let ev="day_default";
+  if(v.fam<25)ev="low_family";
+  else if(v.distort>60)ev="high_distortion";
+  else if(S.vars.keep>50&&S.posts.length===0)ev="hide_too_long";
+  else if(S.posts.length>=2)ev=pick(["publish_many","post_viral","day_default"]);
+  if(Math.random()<.5){const pool=Object.keys(EVT).filter(k=>!["erase_dad","erase_mom","erase_dog","erase_azhe","erase_grandma","mirror_self","show_family"].includes(k));pushEvent(S.world.erased.length?pick(pool):ev);}
+  else pushEvent(ev);
+}
+function renderMsg(){
+  const f=$("#msgList");f.innerHTML="";
+  MSGS.forEach(m=>{const b=el("div","bub"+(m.sys?" sys":""));b.innerHTML=`<span class="t">${m.t}</span>${m.text}`;f.appendChild(b);m.read=true;});
+  const unread=MSGS.filter(m=>m.sys).length===0?0:0;
+  $("#msgN").textContent="";$("#tbMsgN").textContent="";
+}
+
+/* ---------- 保存流程 ---------- */
+/* 修复 qwen4 审查 bug#1：裁剪框字段名不一致导致整图误擦除。
+   改为读取实体中心点表，与 crop 的 {cx,cy,cw,ch} 比对 */
+const ENT_BOX={
+ p1:{mom:[99,187],dad:[181,175],self:[257,182],dog:[335,235]},
+ p2:{plant:[307,175]},
+ p3:{azhe:[109,162],reflect:[324,140]},
+ p4:{boss:[323,155],po:[235,180]},
+ p5:{line:[210,140],city:[210,190]},
+ p6:{grandma:[159,187],tv:[330,197]},
+ p7:{self:[215,165]},
+ p8:{bubble:[145,180]},
+};
+function applySave(){
+  const st=curPend();
+  /* 擦除：crop 掉的人/对象 -> 现实删除 */
+  let erasedNow=[];
+  if(st.crop){
+    const{cx,cy,cw,ch}=st.crop,P=PHOTOS[S.cur],boxes=ENT_BOX[S.cur]||{};
+    for(const id of Object.keys(P.ent)){
+      if(!P.ent[id]||st.erased.includes(id))continue;
+      const b=boxes[id];if(!b)continue;
+      const inBox=b[0]>=cx&&b[0]<=cx+cw&&b[1]>=cy&&b[1]<=cy+ch;
+      if(!inBox)erasedNow.push(id);
+    }
+  }
+  erasedNow.forEach(id=>{
+    st.erased.push(id);S.world.erased.push(id);
+    S.vars.distort=clamp(S.vars.distort+22,0,100);
+    const pe=PEOPLE[id];
+    if(pe&&pe.rel==="fam")S.vars.fam=clamp(S.vars.fam-30,0,100);
+    if(pe&&pe.rel==="frn")S.vars.frn=clamp(S.vars.frn-30,0,100);
+    if(id==="self")S.flags.eraseSelf=1;
+    if(ERASE_EVENT[id])pushEvent(ERASE_EVENT[id]);
+    else{const ek={desk:"high_distortion",plant:"blur_person",reflect:"mirror_self",tv:"high_distortion",po:"blur_person",line:"blur_person",city:"high_distortion",bubble:"low_family"};pushEvent(ek[id]||"day_default");}
+  });
+  /* 模糊 */
+  for(const[id,v]of Object.entries(st.blur)){
+    if(v>60){S.vars.distort=clamp(S.vars.distort+8,0,100);pushEvent("blur_person");}
+    S.world.blur[id]=Math.max(S.world.blur[id]||0,v);
+  }
+  if(st.bright!==100){S.vars.fam=clamp(S.vars.fam+4,0,100);S.vars.distort=clamp(S.vars.distort+3,0,100);}
+  if(st.sat!==100)S.vars.distort=clamp(S.vars.distort+4,0,100);
+  /* 修复用户反馈：亮度/饱和度必须写入"现实"，且可跨保存叠加（越修越亮） */
+  if(st.bright!==100)S.world.bright[S.cur]=clamp((S.world.bright[S.cur]||100)*st.bright/100,20,400);
+  if(st.sat!==100)S.world.sat[S.cur]=clamp((S.world.sat[S.cur]||100)*st.sat/100,0,400);
+  S.saved=true;
+  S.vars.keep=clamp(S.vars.keep+8,0,100);
+  S.saves=(S.saves||0)+1;
+  /* qwen4 tweak：每次改写都让"家"更远一点，回归才需要真代价 */
+  S.vars.fam=clamp(S.vars.fam-8,0,100);
+  /* qwen4 tweak：强制一次"擦除自己"的暗示节点 */
+  if(!S.flags.selfHint&&S.vars.distort>=45&&S.posts.length>=2){
+    S.flags.selfHint=1;
+    MSGS.push({t:`第${S.day}天`,text:"浴室那面镜子的照片在相册最下面。你从来没点开过它。",sys:true});
+  }
+  /* qwen4 差异日志文案接入 */
+  const D=(REVIEW.diff&&REVIEW.diff.diff)||{};
+  const diffs=[];
+  if(erasedNow.length)diffs.push(D.crop);
+  if(Object.values(st.blur).some(v=>v>60))diffs.push(D.blur_far);
+  if(st.bright>115)diffs.push(D.bright_up);else if(st.bright<85)diffs.push(D.bright_down);
+  if(st.sat>120)diffs.push(D.sat_up);else if(st.sat<80)diffs.push(D.sat_down);
+  toast("同步记录："+(diffs.length?diffs.filter(Boolean).join(" · "):(D.none||"未检出差异")));
+  S.pend=null;
+}
+function btnSave(){if(S.ending)return;
+  const st=curPend();
+  const dirty=st.crop||st.bright!==100||st.sat!==100||Object.values(st.blur).some(v=>v>0);
+  if(!dirty){toast("这张还没有改动。软件在等你。");return;}
+  openModal({head:UI.warn_save.title,body:UI.warn_save.body,btns:[
+    {t:UI.warn_save.confirm,cls:"warn",fn:()=>{closeModal();applySave();
+      openModal({head:UI.ask_share.title,body:UI.ask_share.body,btns:[
+        {t:UI.ask_share.accept,cls:"primary",fn:()=>{closeModal();publish();nextDay();}},
+        {t:UI.ask_share.decline,cls:"ghost",fn:()=>{closeModal();pushDaily();nextDay();render();}},
+      ],foot:UI.ask_share.footer});},},
+    {t:UI.warn_save.cancel,cls:"ghost",fn:()=>{closeModal();}},
+  ]});
+}
+function nextDay(){S.day++;checkEnding();save();render();}
+function showFamily(){
+  if(S.flags.showFam){toast("他们已经看过了。");return;}
+  S.flags.showFam=1;S.vars.fam=clamp(S.vars.fam+30,0,100);S.vars.keep=clamp(S.vars.keep-10,0,100);
+  pushEvent("show_family");toast("你把屏幕转向了客厅。有人走过来。");checkEnding();save();render();
+}
+
+/* ---------- 结局 ---------- */
+function ctx(){return{
+  spread:S.vars.spread,keep:S.vars.keep,distort:S.vars.distort,
+  rel:{family:S.vars.fam,friends:S.vars.frn,net:S.vars.net},
+  selfErased:S.world.erased.includes("self")?1:0,
+  published:S.posts.length,saves:S.saves||0,
+  wms:S.posts.filter(p=>p.wm).length,
+  showedFamily:S.flags.showFam?1:0,delComments:S.flags.delComments?1:0,
+}}
+/* qwen4 复核采纳版：无名需已付代价、潘多拉与崩塌互斥、回归需真门槛 */
+function rules(){
+  const c=ctx(),f=S.flags;
+  return[
+    ["无名", c.selfErased&& (c.distort>=45||c.rel.family<40||c.rel.friends<40)],
+    ["潘多拉", c.spread>=50&&c.published>=4&&c.wms>=2&&c.distort<85],
+    ["崩塌", c.distort>85&&c.spread<70],
+    ["沉溺", c.keep>=48&&c.saves>=5&&c.spread<25],
+    ["回归", c.showedFamily&&c.rel.family>=85&&c.rel.friends>=55],
+    ["静置", f.quit||S.day>=18],
+  ];
+}
+function checkEnding(){
+  if(S.ending)return;
+  for(const[id,hit]of rules()){
+    if(hit){triggerEnding(id);return;}
+  }
+}
+/* 结局触发后冻结底层窗口是刻意演出，但"返回桌面"出口必须可用：软重置，不依赖页面刷新 */
+function freeze(){document.querySelectorAll(".win,#icons").forEach(w=>{w.style.pointerEvents="none";w.style.filter="grayscale(.7) brightness(.6)";});}
+function restart(){
+  try{localStorage.removeItem(SAVEKEY);}catch(e){}
+  S=newState();MSGS=[];
+  $("#ending").classList.remove("on");
+  Object.keys(maxed).forEach(k=>maxed[k]=null);zTop.n=10;
+  ["#ed","#echoWin","#msg"].forEach(id=>{const w=$(id);w.style.left=w.style.top=w.style.width=w.style.height="";w.style.borderRadius="";});
+  document.querySelectorAll(".win,#icons").forEach(w=>{w.style.pointerEvents="";w.style.filter="";});
+  ["#ed","#echoWin","#msg"].forEach(id=>closeWin(id));
+  $("#toasts").innerHTML="";closeModal();
+  cropMode=false;c0=null;$("#btnCrop").classList.remove("on");
+  $("#boot").style.display="";$("#bootBar").style.width="0";$("#bootT").textContent="正在初始化…";$("#bootGo").style.display="none";
+  setTimeout(boot,150);
+}
+function triggerEnding(id){
+  S.ending=id;save();freeze();
+  if(!META.found[id]){META.found[id]=Date.now();META.runs=(META.runs||0)+1;saveMeta(META);}
+  refreshLogIcon();
+  $("#endBack").onclick=restart;
+  const lines=UI.crash;let i=0;
+  const iv=setInterval(()=>{
+    if(i<lines.length){toast(lines[i],4000);document.body.classList.add("shake");setTimeout(()=>document.body.classList.remove("shake"),600);i++;}
+    else{clearInterval(iv);
+      $("#endT").textContent=id;
+      $("#endP").textContent=END[id].text;
+      $("#endSys").textContent=END[id].popup;
+      $("#ending").classList.add("on");
+    }
+  },1800);
+}
+
+/* ---------- 窗口/桌面系统 ---------- */
+const zTop={n:10};
+const WTB={ed:"tbEd",echoWin:"tbEcho",msg:"tbMsg"};
+function front(w){w.style.zIndex=++zTop.n;}
+function normalize(w){const r=w.getBoundingClientRect();w.style.left=r.left+"px";w.style.top=r.top+"px";w.style.right="auto";w.style.bottom="auto";}
+function initWin(id){const w=$(id);w.addEventListener("mousedown",e=>{if(!e.target.closest("button"))front(w);},true);}
+function openWin(id){const w=$(id);w.classList.remove("hidden");w.style.display="flex";front(w);const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.add("active");}
+function closeWin(id){const w=$(id);w.classList.add("hidden");w.style.display="";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
+function minWin(id){const w=$(id);w.style.display="none";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
+function isVis(w){return !w.classList.contains("hidden")&&w.style.display!=="none";}
+function toggleTask(id){const w=$(id);if(isVis(w))minWin(id);else{openWin(id);if(id==="#ed")render();}}
+const maxed={};
+function toggleMax(id){const w=$(id);normalize(w);
+  if(maxed[id]){const p=maxed[id];w.style.left=p.l;w.style.top=p.t;w.style.width=p.w;w.style.height=p.h;w.style.borderRadius="8px";maxed[id]=null;}
+  else{const r=w.getBoundingClientRect();maxed[id]={l:r.left+"px",t:r.top+"px",w:r.width+"px",h:r.height+"px"};w.style.left="6px";w.style.top="6px";w.style.width=(innerWidth-12)+"px";w.style.height=(innerHeight-52)+"px";w.style.borderRadius="0";}
+  front(w);}
+function dragWindows(){
+  document.querySelectorAll(".tbar").forEach(bar=>{
+    let sx,sy,ox,oy,drag=false;
+    bar.addEventListener("mousedown",e=>{if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);sx=e.clientX;sy=e.clientY;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();});
+    window.addEventListener("mousemove",e=>{if(!drag)return;const w=bar.parentElement;w.style.left=clamp(ox+e.clientX-sx,-w.clientWidth+90,innerWidth-70)+"px";w.style.top=clamp(oy+e.clientY-sy,0,innerHeight-74)+"px";});
+    window.addEventListener("mouseup",()=>drag=false);
+  });
+}
+function toast(t,ms=3200){const box=$("#toasts");while(box.children.length>=4)box.firstChild.remove();const n=el("div","toast",t);box.appendChild(n);setTimeout(()=>{n.style.opacity=0;n.style.transition="opacity .5s";setTimeout(()=>n.remove(),500);},ms);}
+/* 模态 */
+function openModal({head,body,btns,foot}){
+  closeModal();
+  const m=el("div","modal-mask");const md=el("div","modal");
+  md.innerHTML=`<div class="mhead">⚠ ${head}</div><div class="mbody">${body}</div><div class="mfoot"></div>`;
+  if(foot)md.querySelector(".mfoot").innerHTML+=`<div style="flex:1;font-size:11px;color:var(--mut);align-self:center">${foot}</div>`;
+  btns.forEach(b=>{const bt=el("button","btn "+(b.cls||""),b.t);bt.onclick=b.fn;md.querySelector(".mfoot").appendChild(bt);});
+  m.appendChild(md);$("#desk").appendChild(m);
+}
+function closeModal(){document.querySelectorAll(".modal-mask").forEach(x=>x.remove());}
+
+/* ---------- 桌面图标 ---------- */
+function buildDesk(){
+  const ic=$("#icons");
+  const mk=(emoji,name,fn)=>{const d=el("div","icon",`<div class="im">${emoji}</div><small>${name}</small>`);d.ondblclick=fn;d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";};ic.appendChild(d);};
+  mk("🖼","编辑软件 v2.3.1",()=>{openWin("#ed");render();});
+  mk("◉","回声 Echo",()=>openWin("#echoWin"));
+  mk("💬","消息中心",()=>openWin("#msg"));
+  mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
+  mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
+  mk("📃","结局记录.txt",showEndLog);
+  refreshLogIcon();
+}
+/* 结局图鉴：跨周目收集，桌面 txt 入口 */
+const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置"];
+function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.lastChild;if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/6).txt`;}}
+function showEndLog(){let n=0,rows="";
+  for(const id of END_ORDER){const f=!!META.found[id];if(f)n++;
+    rows+=`<div style="margin:7px 0;padding:7px 9px;border:1px solid ${f?"#3a4556":"#2a3140"};border-radius:6px"><b style="color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391;font-size:10px">已收录</span>':' <span style="color:#4a5568;font-size:10px">未抵达</span>'}</b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${f?(END[id]&&END[id].popup)||"":""}</div></div>`;}
+  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/6 · 返回桌面不会删除这里的字。</div>${rows}${n===6?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">六种人生都被你活完了。它该走了。</div>':""}`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
+  refreshLogIcon();
+}
+function clock(){const d=new Date();$("#clock").innerHTML=`${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}<br><span style="color:#9aa5b5">第 ${S.day} 天 · ${d.getDate()}/${d.getMonth()+1}</span>`;setTimeout(clock,20000);}
+
+/* ---------- 调试浮层 ---------- */
+function dbg(){const d=$("#debug");if(d.style.display==="none")return;d.textContent=`spread:${Math.round(S.vars.spread)} keep:${Math.round(S.vars.keep)} distort:${Math.round(S.vars.distort)}\nfam:${S.vars.fam} frn:${S.vars.frn} net:${S.vars.net}  day:${S.day} posts:${S.posts.length}\nerased:${S.world.erased.join(",")||"无"}  flags:${Object.keys(S.flags).filter(k=>S.flags[k]).join(",")||"无"}\nnext: ${rules().map(([i,h])=>i+(h?"←✓":"")).join(" ")}`;}
+document.addEventListener("keydown",e=>{if(e.key==="F2"){const d=$("#debug");d.style.display=d.style.display==="none"?"block":"none";dbg();}});
+
+/* ---------- 启动 ---------- */
+function boot(){
+  const lines=UI.boot;let i=0;
+  $("#bootBar").style.transition="width 1.1s linear";
+  requestAnimationFrame(()=>$("#bootBar").style.width="100%");
+  const iv=setInterval(()=>{
+    if(i<lines.length){$("#bootT").textContent=lines[i++];}
+    else{clearInterval(iv);$("#bootT").textContent="就绪。按进入开始。";const b=$("#bootGo");b.style.display="inline-block";}
+  },1400);
+}
+window.addEventListener("DOMContentLoaded",()=>{
+  if(!load())S=newState();
+  buildDesk();dragWindows();
+  ["#ed","#echoWin","#msg"].forEach(initWin);
+  document.querySelectorAll(".tbctl b").forEach(b=>b.onclick=()=>{const id="#"+b.dataset.w;const a=b.dataset.a;
+    if(a==="close")closeWin(id);else if(a==="min")minWin(id);else if(a==="max")toggleMax(id);});
+  $("#tbEd").onclick=()=>toggleTask("#ed");
+  $("#tbEcho").onclick=()=>toggleTask("#echoWin");
+  $("#tbMsg").onclick=()=>toggleTask("#msg");
+  $("#bootGo").onclick=()=>{$("#boot").style.display="none";openWin("#ed");render();clock();
+    if(!S.flags.greeted){S.flags.greeted=1;MSGS.push({t:"第1天",text:"你安装了编辑软件。它没有安装向导，桌面上却已经多了两个图标。",sys:true});save();render();}};
+  /* 编辑器控件 */
+  $("#sB").oninput=e=>{curPend().bright=+e.target.value;render();};
+  $("#sS").oninput=e=>{curPend().sat=+e.target.value;render();};
+  $("#btnRevert").onclick=()=>{S.pend=null;render();toast("已还原为本机最新版本。现实不回收。");};
+  $("#btnSave").onclick=btnSave;
+  $("#btnCrop").onclick=()=>{cropMode=!cropMode;$("#btnCrop").classList.toggle("on",cropMode);$("#cvW").style.cursor=cropMode?"crosshair":"default";if(cropMode)$("#cropHint").textContent="在工作区拖出一个框，框外的人与物将不再存在。";};
+  const cv=$("#cvW");
+  cv.addEventListener("mousedown",e=>{if(!cropMode)return;const r=cv.getBoundingClientRect();c0=[(e.clientX-r.left)*420/r.width,(e.clientY-r.top)*315/r.height];});
+  cv.addEventListener("mousemove",e=>{if(!cropMode||!c0)return;const r=cv.getBoundingClientRect();const x=(e.clientX-r.left)*420/r.width,y=(e.clientY-r.top)*315/r.height;
+    drawPhoto(cv,S.cur,curPend(),false);const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.strokeStyle="#63b3ed";c.lineWidth=2;c.strokeRect(Math.min(c0[0],x),Math.min(c0[1],y),Math.abs(x-c0[0]),Math.abs(y-c0[1]));});
+  cv.addEventListener("mouseup",e=>{if(!cropMode||!c0)return;const r=cv.getBoundingClientRect();const x=(e.clientX-r.left)*420/r.width,y=(e.clientY-r.top)*315/r.height;
+    const cw=Math.abs(x-c0[0]),ch=Math.abs(y-c0[1]);
+    if(cw>=24&&ch>=24){curPend().crop={cx:Math.min(c0[0],x),cy:Math.min(c0[1],y),cw,ch};toast("裁剪完成。框外对象将在保存后从一切地方消失。");render();}
+    else if(cw>8||ch>8){toast("框小到没有可保留的画面了。");render();}
+    c0=null;});
+  $("#endBack").onclick=restart;
+  /* 右键菜单（给家人看）：整个游戏区域都可触发；开始菜单提供明面入口 */
+  const showCtx=(px,py)=>{const ctx=$("#ctx");ctx.innerHTML="";ctx.style.display="block";
+    ctx.style.left=clamp(px,0,innerWidth-170)+"px";ctx.style.top=clamp(py,0,innerHeight-90)+"px";
+    const mk=(t,fn)=>{const i=el("div","tbtn",t);i.style.cssText="padding:6px 12px;font-size:12px;color:#e2e8f0;cursor:default";i.onmouseenter=i.style.background="#2d3748";i.onclick=()=>{ctx.style.display="none";fn();};ctx.appendChild(i);};
+    mk("👀 把软件给家人看看",showFamily);mk("↱ 退出（明天继续）",()=>{S.flags.quit=1;checkEnding();save();render();});
+    setTimeout(()=>document.addEventListener("click",()=>ctx.style.display="none",{once:true}),10);};
+  $("#desk").addEventListener("contextmenu",e=>{e.preventDefault();showCtx(e.clientX,e.clientY);});
+  $("#tbStart").onclick=e=>{e.stopPropagation();showCtx(e.clientX-20,e.clientY-80);};
+  boot();
+});

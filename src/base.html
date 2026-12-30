@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>编辑软件 v2.3.1</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b6cb0'/%3E%3Cpath d='M8 22l6-12 4 8 3-4 3 8z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root{--tb:#20242b;--win:#f3f4f6;--acc:#2b6cb0;--danger:#c53030;--txt:#1a202c;--mut:#718096;--echo:#5a67d8}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;user-select:none}
+#desk{position:absolute;inset:0;background:linear-gradient(140deg,#31435c 0%,#4b5d78 45%,#66788f 100%)}
+#icons{position:absolute;top:18px;left:16px;display:flex;flex-direction:column;gap:8px}
+.icon{width:84px;padding:8px 4px;text-align:center;border-radius:6px;cursor:default;color:#fff;font-size:12px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.icon:hover{background:rgba(255,255,255,.12)}
+.icon .im{font-size:30px;line-height:1.2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.icon small{display:block;margin-top:2px;word-break:break-all}
+#task{position:absolute;left:0;right:0;bottom:0;height:40px;background:var(--tb);display:flex;align-items:center;padding:0 8px;gap:6px;z-index:50}
+.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default}
+.tbtn:hover{background:rgba(255,255,255,.08)}
+.tbtn.active{background:rgba(255,255,255,.14);box-shadow:inset 0 -2px 0 var(--acc)}
+#clock{margin-left:auto;color:#dfe3e8;font-size:12px;text-align:right;padding:0 10px;line-height:1.35}
+.win{position:absolute;background:var(--win);border-radius:8px;box-shadow:0 14px 50px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden;min-width:320px;min-height:220px}
+.win.hidden{display:none}
+.tbar{height:34px;background:#e7e9ee;display:flex;align-items:center;padding:0 4px 0 12px;font-size:13px;color:#3a4556;cursor:grab;flex:none}
+.tbar .dot{width:9px;height:9px;border-radius:50%;background:#9aa3b0;margin-right:8px}
+.tbctl{margin-left:auto;display:flex;height:100%}
+.tbctl b{width:40px;display:flex;align-items:center;justify-content:center;font-weight:400;font-size:14px;color:#4a5568;cursor:default}
+.tbctl b:hover{background:rgba(0,0,0,.08)}
+.tbctl b.x:hover{background:var(--danger);color:#fff}
+.wbody{flex:1;overflow:auto;position:relative;background:#fff}
+/* 编辑器 */
+#ed{width:1060px;height:700px}
+.edmain{display:flex;height:100%}
+.edstage{flex:1;background:#23272e;position:relative;display:flex;flex-direction:column}
+.stagerow{flex:1;display:flex;min-height:0}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;gap:6px;min-width:0}
+.stage .lab{color:#8b95a5;font-size:12px;letter-spacing:2px}
+.frame{background:#fff;padding:8px 8px 30px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:96%;position:relative}
+.frame canvas{display:block;max-width:100%;max-height:48vh;cursor:crosshair}
+.frame .cap{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;color:#333;font-family:"Segoe Print","Microsoft YaHei",cursive}
+.edside{width:250px;background:#eceef2;border-left:1px solid #d8dce3;padding:14px;font-size:13px;color:#2d3748;overflow-y:auto}
+.edside h4{font-size:12px;color:var(--mut);letter-spacing:1px;margin:14px 0 8px;font-weight:600}
+.edside h4:first-child{margin-top:0}
+.slider{margin:10px 0}
+.slider label{display:flex;justify-content:space-between;font-size:12px;color:#4a5568;margin-bottom:4px}
+.slider input{width:100%}
+.hint{font-size:11px;color:var(--mut);margin-top:2px}
+.edfoot{height:52px;background:#191c22;display:flex;align-items:center;gap:10px;padding:0 14px;flex:none}
+.edfoot .path{color:#7d8794;font-size:12px;flex:1}
+.btn{border:none;border-radius:4px;padding:8px 18px;font-size:13px;cursor:default;color:#fff;background:#4a5568}
+.btn:hover{filter:brightness(1.12)}
+.btn.primary{background:var(--acc)}
+.btn.warn{background:var(--danger)}
+.btn.ghost{background:transparent;color:#cbd5e0;box-shadow:inset 0 0 0 1px #5a6676}
+.cropbtn.on{background:var(--acc);box-shadow:0 0 0 2px #90cdf4}
+/* Echo */
+#echoWin{width:460px;height:640px}
+.echohead{height:52px;background:var(--echo);color:#fff;display:flex;align-items:center;padding:0 18px;font-size:15px;gap:8px;flex:none}
+.echohead .badge{margin-left:auto;font-size:12px;opacity:.85}
+.post{margin:14px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.post .ph{padding:8px 12px 0;font-size:12px;color:var(--mut)}
+.post canvas{display:block;width:100%;margin-top:8px}
+.post .acts{padding:10px 12px;display:flex;gap:8px;align-items:center;font-size:13px;color:#4a5568}
+.post .like{cursor:default}
+.post .like:hover{color:#e53e3e}
+.post .mini{margin-left:auto;font-size:12px;color:var(--echo);cursor:default}
+.cm{padding:6px 12px;font-size:13px;color:#2d3748;border-top:1px solid #f1f2f6;display:flex;gap:8px}
+.cm .who{color:var(--mut);font-size:12px;flex:none;width:64px;white-space:nowrap;overflow:hidden}
+.cm.hot{color:#c53030}
+.empty{padding:60px 20px;text-align:center;color:#a0aec0;font-size:13px;line-height:2}
+/* 消息中心 */
+#msg{width:340px;height:520px}
+.msghead{height:44px;background:#2d3748;color:#fff;font-size:13px;display:flex;align-items:center;padding:0 14px;flex:none}
+.bub{margin:12px;background:#e9ecf1;border-radius:2px 12px 12px 12px;padding:10px 12px;font-size:13px;color:#2d3748;line-height:1.6;position:relative;animation:bub .25s ease}
+.bub .t{display:block;font-size:11px;color:var(--mut);margin-bottom:3px}
+.bub.sys{background:#fefcbf}
+@keyframes bub{from{opacity:0;transform:translateY(8px)}}
+/* toast & 弹窗 */
+#toasts{position:absolute;right:14px;bottom:54px;display:flex;flex-direction:column;gap:8px;z-index:200}
+.toast{background:#1f242cec;color:#fff;border-radius:8px;padding:12px 16px;font-size:13px;max-width:320px;box-shadow:0 8px 30px rgba(0,0,0,.4);border-left:3px solid var(--acc);animation:tin .3s ease}
+@keyframes tin{from{opacity:0;transform:translateX(30px)}}
+.modal-mask{position:absolute;inset:0;background:rgba(10,12,16,.55);display:flex;align-items:center;justify-content:center;z-index:90000}
+.modal{background:#f7f8fa;border-radius:8px;width:430px;max-width:92%;box-shadow:0 20px 70px rgba(0,0,0,.6);overflow:hidden;animation:mup .18s ease}
+@keyframes mup{from{opacity:0;transform:translateY(14px) scale(.98)}}
+.modal .mhead{background:#2d3748;color:#fff;font-size:13px;padding:10px 16px;display:flex;gap:8px;align-items:center}
+.modal .mbody{padding:18px 20px;font-size:13.5px;color:#2d3748;line-height:1.75;white-space:pre-line;max-height:50vh;overflow:auto}
+.modal .mfoot{padding:12px 16px;display:flex;justify-content:flex-end;gap:10px;background:#eef0f4}
+/* boot / 结局 */
+#boot{position:absolute;inset:0;background:#0c0e12;color:#c8d0da;z-index:400;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:14px}
+#boot .logo{width:74px;height:74px;border-radius:16px;background:var(--acc);display:flex;align-items:center;justify-content:center;font-size:38px;color:#fff;box-shadow:0 0 40px #2b6cb055}
+#boot .prog{width:280px;height:3px;background:#252b36;border-radius:2px;overflow:hidden}
+#boot .prog i{display:block;height:100%;width:0;background:var(--acc);transition:width 1s linear}
+#boot .st{color:#7f8b9c;font-size:12.5px;height:18px}
+#boot button{display:none}
+#ending{position:absolute;inset:0;background:#000;color:#d8dde5;z-index:350;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 2.5s;pointer-events:none}
+#ending.on{opacity:1;pointer-events:auto}
+#ending .inner{max-width:620px;padding:40px;text-align:center}
+#ending .etag{font-size:12px;letter-spacing:6px;color:#5f6b7a;margin-bottom:18px}
+#ending h1{font-size:34px;font-weight:600;letter-spacing:10px;margin-bottom:26px}
+#ending p{font-size:14.5px;line-height:2.1;text-align:left;color:#aab4c0;white-space:pre-line}
+#ending .syspop{margin-top:30px;font-size:13px;color:#e2e8f0;background:#1a202c;border:1px solid #2d3748;padding:10px 16px;border-radius:6px;display:inline-block}
+#ending .again{margin-top:26px}
+/* 调试 */
+#debug{position:fixed;left:10px;bottom:50px;background:#000c;color:#0f0;font:11px/1.55 Consolas,monospace;padding:10px 12px;z-index:500;max-width:380px;max-height:60vh;overflow:auto;display:none;white-space:pre}
+.gri{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;opacity:0;transition:opacity .8s;background-image:repeating-linear-gradient(0deg,#fff0 0 3px,#ffffff08 3px 4px),repeating-linear-gradient(90deg,#fff0 0 5px,#ff000006 5px 6px);mix-blend-mode:overlay}
+.shake{animation:shk .5s}
+@keyframes shk{20%{transform:translate(-3px,2px)}40%{transform:translate(4px,-2px)}60%{transform:translate(-2px,-3px)}80%{transform:translate(3px,1px)}}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#c3c9d4;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="desk">
+  <div id="icons"></div>
+  <div class="win hidden" id="ed">
+    <div class="tbar"><span class="dot"></span>编辑软件 v2.3.1<span class="tbctl"><b data-w="ed" data-a="min">–</b><b data-w="ed" data-a="max">□</b><b class="x" data-w="ed" data-a="close">×</b></span></div>
+    <div class="wbody">
+      <div class="edmain">
+        <div class="edstage">
+          <div class="stagerow">
+            <div class="stage"><span class="lab">工作区</span><div class="frame"><canvas id="cvW" width="420" height="315"></canvas><div class="cap" id="capW"></div></div><div class="hint" id="cropHint" style="color:#8b95a5"></div></div>
+            <div class="stage"><span class="lab">现实预览</span><div class="frame"><canvas id="cvP" width="420" height="315"></canvas><div class="cap" id="capP"></div><div class="gri" id="gri"></div></div><div class="hint" id="prevHint" style="color:#8b95a5;text-align:center"></div></div>
+          </div>
+          <div class="edfoot"><span class="path" id="edPath"></span><button class="btn cropbtn" id="btnCrop">✂ 裁剪模式</button><button class="btn" id="btnRevert">还原</button><button class="btn primary" id="btnSave">保 存</button></div>
+        </div>
+        <div class="edside">
+          <h4>通道 · 亮度</h4><div class="slider"><label><span>明暗</span><b id="vB">100%</b></label><input type="range" id="sB" min="40" max="160" value="100"><div class="hint" id="hB"></div></div>
+          <h4>通道 · 饱和度</h4><div class="slider"><label><span>色彩</span><b id="vS">100%</b></label><input type="range" id="sS" min="0" max="180" value="100"><div class="hint" id="hS"></div></div>
+          <h4>通道 · 模糊</h4>
+          <div id="entList"></div>
+          <h4>通道 · 裁剪</h4><div class="hint" id="hC"></div>
+          <div id="photoInfo"></div>
+          <div id="galleryBox" style="margin-top:16px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="win hidden" id="echoWin">
+    <div class="tbar"><span class="dot" style="background:var(--echo)"></span>回声 Echo<span class="tbctl"><b data-w="echoWin" data-a="min">–</b><b data-w="echoWin" data-a="max">□</b><b class="x" data-w="echoWin" data-a="close">×</b></span></div>
+    <div class="wbody" style="background:#f6f7fb"><div class="echohead">◉ 回声 Echo<span class="badge" id="echoBadge"></span></div><div id="feed"></div></div>
+  </div>
+  <div class="win hidden" id="msg">
+    <div class="tbar"><span class="dot" style="background:#38a169"></span>消息中心<span class="tbctl"><b data-w="msg" data-a="min">–</b><b data-w="msg" data-a="max">□</b><b class="x" data-w="msg" data-a="close">×</b></span></div>
+    <div class="wbody" style="background:#eef1f5"><div class="msghead">💬 现实 · 未读 <span id="msgN">0</span></div><div id="msgList"></div></div>
+  </div>
+  <div id="task">
+    <div class="tbtn" id="tbStart">⊞ 开始</div>
+    <div class="tbtn hidden" id="tbEd">🖼 编辑软件</div>
+    <div class="tbtn hidden" id="tbEcho">◉ 回声</div>
+    <div class="tbtn hidden" id="tbMsg">💬 消息中心 <b id="tbMsgN" style="color:#f6e05e"></b></div>
+    <div id="clock"></div>
+  </div>
+  <div id="toasts"></div>
+  <div id="boot"><div class="logo">✦</div><div id="bootT">正在初始化…</div><div class="prog"><i id="bootBar"></i></div><button class="btn primary" id="bootGo">进 入</button></div>
+  <div id="ending"><div class="inner"><div class="etag">—— 存档结算 ——</div><h1 id="endT"></h1><p id="endP"></p><div class="syspop" id="endSys"></div><div class="again"><button class="btn ghost" id="endBack">返回桌面</button></div></div></div>
+  <div id="debug"></div>
+</div>
+<div id="ctx" style="display:none;position:absolute;z-index:250;background:#1f242cf2;border:1px solid #3a4556;border-radius:6px;padding:4px;min-width:150px"></div>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+{
+ "rules": {
+  "critique": "1) 无名首判+单flag，擦自己即终局，抢走后面全部判定。2) 潘多拉靠删评论涨spread，每次+12distort，先撞崩塌>85。3) rel.family初值70，+30恒>55，回归等于只看flag；沉溺的save≥4被keep>60完全吞掉。",
+  "tuned_rules": [
+   {
+    "end": "无名",
+    "when": "selfErased>=1 && (distort>=45 || rel.family<40 || rel.friends<40)",
+    "why": "防秒触发，要求已付出代价"
+   },
+   {
+    "end": "潘多拉",
+    "when": "spread>=70 && published>=3 && distort<85",
+    "why": "改>=并前置，与崩塌互斥"
+   },
+   {
+    "end": "崩塌",
+    "when": "distort>85 && spread<70",
+    "why": "高传播不再被崩塌吞掉"
+   },
+   {
+    "end": "沉溺",
+    "when": "keep>=48 && saves>=5 && spread<25",
+    "why": "阈值可复算，去掉冗余条件"
+   },
+   {
+    "end": "回归",
+    "when": "showedFamily && rel.family>=85 && rel.friends>=55",
+    "why": "初值70+30必过，需真门槛"
+   },
+   {
+    "end": "静置",
+    "when": "true",
+    "why": "兜底，但需靠tweak拉开差距"
+   }
+  ],
+  "tweaks": [
+   "给rel.family加衰减（每次擦除/删评论-8）并统一rel-30的作用对象，否则回归无成本。",
+   "发布公式改为spread+=log2(likes)+spread*0.25做正反馈，让3次发布可达70，删评论只当放大器。",
+   "序章内强制一次“擦除自己”的提示节点，并把静置写成“什么都没改变”的冷收束，避免玩家以为卡死。"
+  ]
+ },
+ "diff": {
+  "diff": {
+   "crop": "画框外已移除，未作备份。",
+   "blur_far": "远景已失焦，细节不予记录。",
+   "blur_gone": "远景恢复清晰，多出若干细节。",
+   "bright_up": "暗部已提亮，原为纯白。",
+   "bright_down": "高光已压暗，画面内无光源。",
+   "sat_up": "色彩已增强，原始色值缺失。",
+   "sat_down": "色彩已剥离，仅余灰阶。",
+   "none": "未检出差异，文件仍被保存。",
+   "people_left": "画面内尚存 {n} 个对象"
+  }
+ }
+}

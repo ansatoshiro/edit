@@ -392,11 +392,17 @@ function triggerEnding(id){
 }
 
 /* ---------- 窗口/桌面系统 ---------- */
+const TOUCH=document.documentElement.classList.contains('touch');
+function ptr(e){/* pointer/touch → 统一坐标对象 */
+  if(e.touches&&e.touches.length){const t=e.touches[0];return{x:t.clientX,y:t.clientY}}
+  if(e.changedTouches&&e.changedTouches.length){const t=e.changedTouches[0];return{x:t.clientX,y:t.clientY}}
+  return{x:e.clientX,y:e.clientY};
+}
 const zTop={n:10};
 const WTB={ed:"tbEd",echoWin:"tbEcho",msg:"tbMsg"};
 function front(w){w.style.zIndex=++zTop.n;}
 function normalize(w){const r=w.getBoundingClientRect();w.style.left=r.left+"px";w.style.top=r.top+"px";w.style.right="auto";w.style.bottom="auto";}
-function initWin(id){const w=$(id);w.addEventListener("mousedown",e=>{if(!e.target.closest("button"))front(w);},true);}
+function initWin(id){const w=$(id);w.addEventListener("pointerdown",e=>{if(!e.target.closest("button"))front(w);},true);}
 function openWin(id){const w=$(id);w.classList.remove("hidden");w.style.display="flex";front(w);const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.add("active");}
 function closeWin(id){const w=$(id);w.classList.add("hidden");w.style.display="";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
 function minWin(id){const w=$(id);w.style.display="none";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
@@ -408,11 +414,14 @@ function toggleMax(id){const w=$(id);normalize(w);
   else{const r=w.getBoundingClientRect();maxed[id]={l:r.left+"px",t:r.top+"px",w:r.width+"px",h:r.height+"px"};w.style.left="6px";w.style.top="6px";w.style.width=(innerWidth-12)+"px";w.style.height=(innerHeight-52)+"px";w.style.borderRadius="0";}
   front(w);}
 function dragWindows(){
+  /* 手机版：窗口固定全屏，不拖动 */
+  if(TOUCH)return;
   document.querySelectorAll(".tbar").forEach(bar=>{
     let sx,sy,ox,oy,drag=false;
-    bar.addEventListener("mousedown",e=>{if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);sx=e.clientX;sy=e.clientY;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();});
-    window.addEventListener("mousemove",e=>{if(!drag)return;const w=bar.parentElement;w.style.left=clamp(ox+e.clientX-sx,-w.clientWidth+90,innerWidth-70)+"px";w.style.top=clamp(oy+e.clientY-sy,0,innerHeight-74)+"px";});
-    window.addEventListener("mouseup",()=>drag=false);
+    const move=e=>{if(!drag)return;const p=ptr(e),w=bar.parentElement;w.style.left=clamp(ox+p.x-sx,-w.clientWidth+90,innerWidth-70)+"px";w.style.top=clamp(oy+p.y-sy,0,innerHeight-74)+"px";};
+    const up=()=>drag=false;
+    bar.addEventListener("pointerdown",e=>{if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);const p=ptr(e);sx=p.x;sy=p.y;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();
+      window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);});
   });
 }
 function toast(t,ms=3200){const box=$("#toasts");while(box.children.length>=4)box.firstChild.remove();const n=el("div","toast",t);box.appendChild(n);setTimeout(()=>{n.style.opacity=0;n.style.transition="opacity .5s";setTimeout(()=>n.remove(),500);},ms);}
@@ -430,7 +439,13 @@ function closeModal(){document.querySelectorAll(".modal-mask").forEach(x=>x.remo
 /* ---------- 桌面图标 ---------- */
 function buildDesk(){
   const ic=$("#icons");
-  const mk=(emoji,name,fn)=>{const d=el("div","icon",`<div class="im">${emoji}</div><small>${name}</small>`);d.ondblclick=fn;d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";};ic.appendChild(d);};
+  let lastTap=0,lastFn=null;
+  const mk=(emoji,name,fn)=>{const d=el("div","icon",`<div class="im">${emoji}</div><small>${name}</small>`);
+    if(TOUCH){/* 手机版：双击改为点按两次的检测（dblclick 在触屏不可靠） */
+      d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";
+        const now=Date.now();if(lastFn===fn&&now-lastTap<450){lastTap=0;fn();}else{lastTap=now;lastFn=fn;}};}
+    else{d.ondblclick=fn;d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";};}
+    ic.appendChild(d);};
   mk("🖼","编辑软件 v2.3.1",()=>{openWin("#ed");render();});
   mk("◉","回声 Echo",()=>openWin("#echoWin"));
   mk("💬","消息中心",()=>openWin("#msg"));
@@ -482,14 +497,16 @@ window.addEventListener("DOMContentLoaded",()=>{
   $("#btnSave").onclick=btnSave;
   $("#btnCrop").onclick=()=>{cropMode=!cropMode;$("#btnCrop").classList.toggle("on",cropMode);$("#cvW").style.cursor=cropMode?"crosshair":"default";if(cropMode)$("#cropHint").textContent="在工作区拖出一个框，框外的人与物将不再存在。";};
   const cv=$("#cvW");
-  cv.addEventListener("mousedown",e=>{if(!cropMode)return;const r=cv.getBoundingClientRect();c0=[(e.clientX-r.left)*420/r.width,(e.clientY-r.top)*315/r.height];});
-  cv.addEventListener("mousemove",e=>{if(!cropMode||!c0)return;const r=cv.getBoundingClientRect();const x=(e.clientX-r.left)*420/r.width,y=(e.clientY-r.top)*315/r.height;
+  const cvPt=e=>{const r=cv.getBoundingClientRect(),p=ptr(e);return[(p.x-r.left)*420/r.width,(p.y-r.top)*315/r.height];};
+  cv.addEventListener("pointerdown",e=>{if(!cropMode||e.button)return;e.preventDefault();c0=cvPt(e);try{cv.setPointerCapture(e.pointerId)}catch(err){}});
+  cv.addEventListener("pointermove",e=>{if(!cropMode||!c0)return;e.preventDefault();const[x,y]=cvPt(e);
     drawPhoto(cv,S.cur,curPend(),false);const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.strokeStyle="#63b3ed";c.lineWidth=2;c.strokeRect(Math.min(c0[0],x),Math.min(c0[1],y),Math.abs(x-c0[0]),Math.abs(y-c0[1]));});
-  cv.addEventListener("mouseup",e=>{if(!cropMode||!c0)return;const r=cv.getBoundingClientRect();const x=(e.clientX-r.left)*420/r.width,y=(e.clientY-r.top)*315/r.height;
+  cv.addEventListener("pointerup",e=>{if(!cropMode||!c0)return;const[x,y]=cvPt(e);
     const cw=Math.abs(x-c0[0]),ch=Math.abs(y-c0[1]);
     if(cw>=24&&ch>=24){curPend().crop={cx:Math.min(c0[0],x),cy:Math.min(c0[1],y),cw,ch};toast("裁剪完成。框外对象将在保存后从一切地方消失。");render();}
     else if(cw>8||ch>8){toast("框小到没有可保留的画面了。");render();}
     c0=null;});
+  cv.addEventListener("pointercancel",()=>{c0=null;});
   $("#endBack").onclick=restart;
   /* 右键菜单（给家人看）：整个游戏区域都可触发；开始菜单提供明面入口 */
   const showCtx=(px,py)=>{const ctx=$("#ctx");ctx.innerHTML="";ctx.style.display="block";

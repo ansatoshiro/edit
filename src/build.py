@@ -2,7 +2,8 @@
 """把 base.html + engine.js + 模型文案 合并为单文件游戏"""
 import json, re, os
 base = os.path.dirname(os.path.abspath(__file__))
-out_dir = os.path.join(os.path.dirname(base), "output")
+out_dir = os.path.join(os.path.dirname(base), "dist")
+os.makedirs(out_dir, exist_ok=True)
 html = open(os.path.join(base, "base.html"), encoding="utf-8").read()
 js = open(os.path.join(base, "engine.js"), encoding="utf-8").read()
 content = json.load(open(os.path.join(base, "content_raw.json"), encoding="utf-8"))

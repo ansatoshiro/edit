@@ -2,8 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>编辑软件 v2.3.1</title>
+<script>if(window.matchMedia&&matchMedia('(pointer:coarse)').matches||innerWidth<820)document.documentElement.className+=' touch';</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b6cb0'/%3E%3Cpath d='M8 22l6-12 4 8 3-4 3 8z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <style>
 :root{--tb:#20242b;--win:#f3f4f6;--acc:#2b6cb0;--danger:#c53030;--txt:#1a202c;--mut:#718096;--echo:#5a67d8}
@@ -107,6 +108,25 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .shake{animation:shk .5s}
 @keyframes shk{20%{transform:translate(-3px,2px)}40%{transform:translate(4px,-2px)}60%{transform:translate(-2px,-3px)}80%{transform:translate(3px,1px)}}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#c3c9d4;border-radius:4px}
+/* ===== 手机版界面（触屏设备自动启用）===== */
+html,body{-webkit-touch-callout:none}
+html.touch *{touch-action:manipulation}
+html.touch .wbody{touch-action:pan-y}
+html.touch .win{left:4px!important;top:4px!important;right:4px!important;bottom:50px!important;width:auto!important;height:auto!important;border-radius:6px}
+html.touch .tbctl b[data-a="max"]{display:none}
+html.touch .edmain{flex-direction:column}
+html.touch .edside{width:auto;flex:none;max-height:46%;border-left:none;border-top:1px solid #d8dce3}
+html.touch .stagerow{flex-direction:column;overflow-y:auto;gap:6px}
+html.touch .stage{padding:6px}
+html.touch .frame{padding:6px 6px 24px}
+html.touch .frame canvas{max-height:26vh}
+html.touch .edfoot{height:auto;flex-wrap:wrap;padding:8px 10px;gap:8px}
+html.touch #icons{flex-direction:row;flex-wrap:wrap;gap:2px;top:8px;left:6px;right:6px}
+html.touch .icon{width:31%;padding:10px 2px}
+html.touch #task{height:46px}
+html.touch .btn{padding:10px 20px}
+html.touch #toasts{left:10px;right:10px;bottom:56px}
+html.touch .toast{max-width:none}
 </style>
 </head>
 <body>

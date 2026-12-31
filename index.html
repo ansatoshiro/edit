@@ -31,7 +31,8 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .icon .im{font-size:30px;line-height:1.2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .icon small{display:block;margin-top:2px;word-break:break-all}
 #task{position:absolute;left:0;right:0;bottom:0;height:40px;background:var(--tb);display:flex;align-items:center;padding:0 8px;gap:6px;z-index:50}
-.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default;white-space:nowrap;flex:none}
+.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default;white-space:nowrap;flex:none;position:relative}
+.dot{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#e53e3e;box-shadow:0 0 6px rgba(229,62,62,.8)}
 .tbtn:hover{background:rgba(255,255,255,.08)}
 .tbtn.active{background:rgba(255,255,255,.14);box-shadow:inset 0 -2px 0 var(--acc)}
 #clock{margin-left:auto;color:#dfe3e8;font-size:12px;text-align:right;padding:0 10px;line-height:1.35}
@@ -712,6 +713,7 @@ function restart(){
   }
   try{localStorage.removeItem(SAVEKEY);}catch(e){}
   S=newState();MSGS=[];epDeskSync();
+  if(!META.guided){const tb=$("#tbEd");if(tb&&!tb.querySelector(".dot")){const d=document.createElement("span");d.className="dot";tb.appendChild(d);}}
   $("#ending").classList.remove("on");
   Object.keys(maxed).forEach(k=>maxed[k]=null);zTop.n=10;
   ["#ed","#echoWin","#msg"].forEach(id=>{const w=$(id);w.style.left=w.style.top=w.style.width=w.style.height="";w.style.borderRadius="";});
@@ -751,7 +753,7 @@ const WTB={ed:"tbEd",echoWin:"tbEcho",msg:"tbMsg"};
 function front(w){w.style.zIndex=++zTop.n;}
 function normalize(w){const r=w.getBoundingClientRect();w.style.left=r.left+"px";w.style.top=r.top+"px";w.style.right="auto";w.style.bottom="auto";}
 function initWin(id){const w=$(id);w.addEventListener("pointerdown",e=>{if(!e.target.closest("button"))front(w);},true);}
-function openWin(id){const w=$(id);w.classList.remove("hidden");w.style.display="flex";front(w);const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.add("active");}
+function openWin(id){const w=$(id);w.classList.remove("hidden");w.style.display="flex";front(w);const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.add("active");if(id==="#ed"){const d=document.querySelector("#tbEd .dot");if(d)d.remove();}}
 function closeWin(id){const w=$(id);w.classList.add("hidden");w.style.display="";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
 function minWin(id){const w=$(id);w.style.display="none";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
 function isVis(w){return !w.classList.contains("hidden")&&w.style.display!=="none";}
@@ -815,6 +817,12 @@ function showEndLog(){let n=0,rows="";
   openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/${END_ORDER.length} · 返回桌面不会删除这里的字。</div>${rows}${n===END_ORDER.length?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">所有人生都被你活完了。它该走了。</div>':""}${epRow()}`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
   refreshLogIcon();
 }
+/* 三步开机引导：仅首次进入编辑器触发，一次性 */
+const GUIDE=[["① 改","左边是草稿，右边是现实。<br>亮度、饱和度、模糊滑杆随便动；想删掉画面里的人或物，先点亮「裁剪模式」再在左图拖一个框。"],["② 存","改动只有按下「保存」才会写进现实。<br>保存之后不会撤销——软件不回收，记忆也不。"],["③ 发","「发布」会把这张照片放上回声 Echo。<br>被看见就会扩散，扩散就不归你管了。给家人看（右键菜单）也是同理。"]];
+function guideSeq(){if(S.flags.guided)return;S.flags.guided=1;if(!META.guided){META.guided=1;saveMeta(META);}save();let i=0;
+  const step=()=>{if(i>=GUIDE.length){toast("开始吧。它已经等你很久了。");return;}
+    openModal({head:GUIDE[i][0],body:GUIDE[i][1],btns:[{t:i===GUIDE.length-1?"明白了":"继续",cls:"primary",fn:()=>{closeModal();i++;step();}}]});};
+  setTimeout(step,900);}
 function clock(){const d=new Date();$("#clock").innerHTML=`${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}<br><span style="color:#9aa5b5">第 ${S.day} 天 · ${d.getDate()}/${d.getMonth()+1}</span>`;setTimeout(clock,20000);}
 
 /* ---------- 调试浮层 ---------- */
@@ -842,7 +850,8 @@ window.addEventListener("DOMContentLoaded",()=>{
   $("#tbEcho").onclick=()=>toggleTask("#echoWin");
   $("#tbMsg").onclick=()=>toggleTask("#msg");
   $("#bootGo").onclick=()=>{$("#boot").style.display="none";openWin("#ed");render();clock();
-    if(!S.flags.greeted){S.flags.greeted=1;MSGS.push({t:"第1天",text:"你安装了编辑软件。它没有安装向导，桌面上却已经多了两个图标。",sys:true});save();render();}};
+    if(!S.flags.greeted){S.flags.greeted=1;MSGS.push({t:"第1天",text:"你安装了编辑软件。它没有安装向导，桌面上却已经多了两个图标。",sys:true});save();render();}
+    guideSeq();};
   /* 编辑器控件 */
   $("#sB").oninput=e=>{curPend().bright=+e.target.value;render();};
   $("#sS").oninput=e=>{curPend().sat=+e.target.value;render();};
@@ -850,6 +859,14 @@ window.addEventListener("DOMContentLoaded",()=>{
   $("#btnSave").onclick=btnSave;
   $("#btnCrop").onclick=()=>{cropMode=!cropMode;$("#btnCrop").classList.toggle("on",cropMode);$("#cvW").style.cursor=cropMode?"crosshair":"default";$("#cvW").style.touchAction=cropMode?"none":"";if(cropMode)$("#cropHint").textContent="在工作区拖出一个框，框外的人与物将不再存在。";};
   const cv=$("#cvW");
+  /* 防呆：未开裁剪模式却在画布上拖拽 → 提示并自动开启 */
+  let _dragNag=false,_dp=null;
+  cv.addEventListener("pointerdown",e=>{if(cropMode||e.button)return;_dp=[e.clientX,e.clientY];});
+  cv.addEventListener("pointermove",e=>{if(_dragNag||!_dp||cropMode||e.buttons===0)return;
+    if(Math.hypot(e.clientX-_dp[0],e.clientY-_dp[1])>26){_dragNag=true;
+      toast("先打开「裁剪模式」才能框选。<br>已为你开启，现在可以拖框了。");$("#btnCrop").click();}});
+  const _dEnd=()=>{_dp=null;setTimeout(()=>_dragNag=false,300)};
+  cv.addEventListener("pointerup",_dEnd);cv.addEventListener("pointercancel",_dEnd);
   const cvPt=e=>{const r=cv.getBoundingClientRect(),p=ptr(e);return[(p.x-r.left)*420/r.width,(p.y-r.top)*315/r.height];};
   cv.addEventListener("pointerdown",e=>{if(!cropMode||e.button)return;
     e.preventDefault();c0=cvPt(e);try{cv.setPointerCapture(e.pointerId)}catch(err){}});

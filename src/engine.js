@@ -192,6 +192,9 @@ function epProof(n){const e=epGet();e.proof=clamp(e.proof+n,0,100);
   if(!e.ev.e1&&e.proof>=15&&Object.keys(e.feed).length)epEvent("e1");
   if(!e.ev.e2&&e.proof>=40&&e.mut.people)epEvent("e2");
   if(!e.ev.e3&&e.ev.e1&&e.ev.e2&&e.proof>=70)epEvent("e3");
+  const fe=((PG||{}).events||{}).f0||{};
+  if(!e.ev.f0&&e.fin&&(e.fin.delta||0)>=((fe.need)||3))epEvent("f0");
+  if(e.fin&&!e.fin.done&&Math.random()<0.18){e.proof=clamp(e.proof+(Math.random()<0.5?-3:4),0,100);saveMeta(META);finChaosTick("invert");}
   saveMeta(META);}
 function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
   const d=((PG||{}).events||{})[k]||{};
@@ -199,7 +202,7 @@ function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
   toast(d.toast||"有什么被静置地改写了。");
   if(k==="e2"){addOrig("合影 · 从未存过");setTimeout(showOrigFolder,1200);}
   if(k==="e3")setTimeout(epE3,900);
-  render();}
+  if(S)render();}
 function epR(id,fallback){const r=((PG||{}).reality||{})[id];return Array.isArray(r)?pick(r):(r||fallback);}
 function renderPostg(){const f=$("#feed");const e=epGet();
   /* 热榜 */
@@ -222,6 +225,8 @@ function renderPostg(){const f=$("#feed");const e=epGet();
     d.appendChild(wrap);
     d.querySelector(".pedit").onclick=()=>editPost(po);
     f.appendChild(d);});
+  /* 终章：待办队列入口 */
+  finSeed();finBadge();
   /* 我的历史动态 */
   const lp=e.last||[];
   if(lp.length){const h=el("div","post");
@@ -233,7 +238,7 @@ function renderPostg(){const f=$("#feed");const e=epGet();
   }
   const note=el("div","empty");note.style.marginTop="10px";
   note.innerHTML=`见证数 0 · 校对度 ${e.proof}%<br>这里只有你。改动不会消失，也不会传开。`;
-  f.appendChild(note);}
+  f.appendChild(note);renderFinNote();}
 function editPost(po){const e=epGet();
   openModal({head:`校对文案 · ${po.who}`,
     body:`<div style="font-size:12px;color:#8b95a5;margin-bottom:6px">这是唯一能亲手写字的地方。写下的，世界会照着长出来。</div><textarea id="pgT" maxlength="60" rows="3" style="width:100%;background:#0f141b;color:#e2e8f0;border:1px solid #2a3140;border-radius:6px;padding:8px;font:14px/1.6 sans-serif;resize:none">${e.feed[po.id]||po.text}</textarea>`,
@@ -256,7 +261,14 @@ function savePG(){const st=curPend();
   if(gone.length){e.mut.people=1;gone.forEach(id=>addOrig((PHOTOS[S.cur]||{}).cap+" · "+PEOPLE[id].name));
     toast("合影里的人安静地退场了。原始版本已归档。");}
   epProof(gone.length?8:4);
+  finChaosTick("conflict");
   S.pend=null;save();render();}
+/* 终章混沌三拍：spread（发布尝试）/ conflict（保存）/ invert（校对度自跳） */
+function finChaosTick(k){const e=epGet();if(!e.fin||e.fin.done)return;if(e.ev["c_"+k])return;
+  e.ev["c_"+k]=1;saveMeta(META);
+  const d=((PG&&PG.events)||{})["c_"+k]||{};
+  MSGS.push({t:"回信",text:`【${d.name||"扰动"}】${d.body||""}`,sys:true});toast(d.toast||"有什么在替你动手。");
+  if(Object.keys(e.ev).filter(x=>x.startsWith("c_")).length>=3)setTimeout(finClose,1600);render();}
 /* 桌面同步：解锁后图标去版本号、标题栏去版本号、补挂原始版本文件夹 */
 function epDeskSync(){if(!epOn())return;
   const tb=document.querySelector("#ed .tbar");
@@ -275,6 +287,69 @@ function showOrigFolder(){const a=loadOrig();const e=epGet();  const rows=a.leng
     btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"双击任何一条，它只会确认存在。"});
   document.querySelectorAll(".modal-mask .orow").forEach(r=>{r.ondblclick=()=>toast(((PG&&PG.orig_note)||{}).no_preview||"灰图不展开，双击仅确认存在。")});}
 /* 事件 e3 演出：软件自己打字，发布按钮亮一下，水印闪回旧版一秒 */
+/* ---------- 终章《回信》 v1.1 ---------- */
+const FIN={queue:0,handled:0,tend:{give:0,edit:0,strip:0},delta:0,done:0,end:null};
+function finGet(){const e=epGet();if(!e.fin)e.fin={queue:[],handled:[],tend:{give:0,edit:0,strip:0},delta:0,seen:{}};return e.fin;}
+function finSeed(){const e=epGet(),f=finGet();
+  const pool=(PG&&PG.queue)||[];const have=new Set(f.queue.map(q=>q.qid));
+  for(const q of pool){if(have.has(q.qid)||e.seen[q.qid])continue;if(f.queue.length>=3)break;f.queue.push({qid:q.qid});}
+  saveMeta(META);finBadge();}
+function finBadge(){const ic=document.querySelector("#icons");if(!ic)return;
+  let b=ic.querySelector("[data-fin]");const f=finGet();const n=f.queue.length;
+  if(!n||f.done){if(b)b.remove();return;}
+  if(!b){b=el("div","icon",'<div class="im">📥</div><small>待办队列</small>');b.dataset.fin="1";
+    b.onclick=()=>{if(!isTouch())return;openFinQueue();};b.ondblclick=()=>{if(!isTouch())openFinQueue();};
+    ic.appendChild(b);}
+  b.querySelector("small").textContent=`待办队列${n?` (${n})`:""}`;}
+function finThumb(qid){const q=((PG&&PG.queue)||[]).find(x=>x.qid===qid)||{};
+  const cv=document.createElement("canvas");cv.width=420;cv.height=315;const c=cv.getContext("2d");
+  (PHOTOS[q.pid]||PHOTOS.p5).bg(c);c.fillStyle="rgba(10,12,16,.65)";c.font="10px monospace";
+  c.fillText(q.wm||"editsoft.ink/get",420-c.measureText(q.wm||"editsoft.ink/get").width-12,300);
+  return cv.toDataURL();}
+function finTreat(q0,choice){const e=epGet(),f=finGet();const q=q0;
+  f.queue=f.queue.filter(x=>x.qid!==q.qid);f.handled.push({qid:q.qid,choice});f.tend[choice]=(f.tend[choice]||0)+1;
+  e.seen[q.qid]=1;const it=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};const st=((PG&&PG.strangers)||{})[it.stranger];
+  if(st&&!e.seen["s_"+it.stranger]){e.seen["s_"+it.stranger]=1;f.delta++;addOrig("陌生照片 · "+st.nick);}
+  epProof(6);saveMeta(META);finBadge();renderFinNote();
+  toast(choice==="give"?"原样归还。它没有变化，这很难得。":choice==="edit"?"按你的意愿改过了。原始版本已归档。":"水印抹掉了。图还在，来源没了。");
+  if(choice==="edit"){const q2=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};if(q2.pid){S.cur=q2.pid;S.pend=null;if(S.vars)openWin("#ed");render();}}
+  if(f.delta>=3)setTimeout(finReveal,1400);}
+function finReveal(){const e=epGet();if(e.ev.f0)return;e.ev.f0=1;saveMeta(META);
+  const d=((PG&&PG.events)||{}).f0||{};
+  MSGS.push({t:"回信",text:`【${d.name||"同步流"}】${d.body||""}`,sys:true});toast(d.toast||"同步流里出现了数据。");
+  setTimeout(()=>openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}]}),900);if(S)render();}
+function openFinQueue(){const f=finGet();if(!f.queue.length){toast("队列空了。该来的会自己来。");return;}
+  const rows=f.queue.map(q=>{const it=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};const st=((PG&&PG.strangers)||{})[it.stranger]||{};
+    return `<div class="post" style="margin-bottom:10px"><div class="ph">${it.who||"陌生人"} · 第 ? 天 · ${it.text||""}</div>
+    <img src="${finThumb(q.qid)}" style="display:block;width:100%;border-radius:6px;margin:6px 0">
+    <div style="font-size:11px;color:#5a6678;padding:0 2px 4px">${st.nick?`${st.nick} · EXIF ${st.exif_time||""}`:""}</div>
+    <div class="acts"><span class="mini fq" data-q="${q.qid}" data-c="give">原样归还</span><span class="mini fq" data-q="${q.qid}" data-c="edit">按我意愿改</span><span class="mini fq" data-q="${q.qid}" data-c="strip">抹掉水印</span></div>
+    ${st.reveal?`<div style="font-size:11px;color:#f6ad55;padding:4px 2px 0">${st.reveal}</div>`:""}</div>`;}).join("");
+  openModal({head:"待办队列 · 仅你可见",body:rows+finBars(),btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"三种动作都会被记下来。"});
+  document.querySelectorAll(".modal-mask .fq").forEach(b=>b.onclick=()=>{const q=b.dataset.q,c=b.dataset.c;
+    const it=f.queue.find(x=>x.qid===q);if(!it)return;closeModal();finTreat(it,c);});}
+function finBars(){const f=finGet(),t=f.tend,total=t.give+t.edit+t.strip;
+  if(total<3)return `<div style="font-size:11px;color:#5a6678;margin-top:4px">倾向图谱 · 样本不足（${total}/3）</div>`;
+  const bar=(lab,v)=>`<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#8b95a5;margin-top:4px"><span style="width:34px">${lab}</span><div style="flex:1;height:6px;background:#1c242e;border-radius:3px"><div style="width:${Math.round(v/total*100)}%;height:6px;background:#f6ad55;border-radius:3px"></div></div></div>`;
+  return `<div style="margin-top:8px">倾向图谱</div>${bar("归还",t.give)}${bar("改动",t.edit)}${bar("抹除",t.strip)}`;}
+function renderFinNote(){const f=$("#feed");if(!f||!epOn())return;const fn=document.querySelector(".fin-note");if(fn)fn.remove();
+  const box=el("div","post fin-note");box.style.marginTop="10px";box.innerHTML=`<div class="ph">待办队列 · ${finGet().queue.length} 条未处理</div><div style="padding:8px 10px"><button class="btn primary" id="finOpen">打开队列</button></div>`;
+  f.appendChild(box);const b=$("#finOpen");if(b)b.onclick=openFinQueue;}
+function finEnding(){const e=epGet(),f=finGet(),t=f.tend;
+  const ids=["零度","原主","橡皮","落款","同栏"];let hit=null;
+  const max=Math.max(t.give,t.edit,t.strip);const zero=!f.handled.length;
+  if(zero)hit="零度";
+  else if(t.give===max&&t.give>t.edit&&t.give>t.strip)hit="原主";
+  else if(t.strip===max&&t.strip>t.give&&t.strip>t.edit)hit="橡皮";
+  else if(t.edit===max&&t.edit>t.give&&t.edit>t.strip)hit="落款";
+  else hit="同栏";
+  f.done=1;e.finEnd=hit;saveMeta(META);finBadge();
+  META.finFound=META.finFound||{};META.finFound[hit]=Date.now();saveMeta(META);
+  const fe=((PG&&PG.finale_endings)||{})[hit]||{};
+  let txt=fe.text||"";if(hit==="同栏"&&PG&&PG.b_note)txt+=`\n${PG.b_note}`;
+  $("#endT").textContent=hit;$("#endP").textContent=txt;$("#endSys").textContent=fe.popup||"";
+  $("#ending").classList.add("on");
+  $("#endBack").onclick=()=>{$("#ending").classList.remove("on");e.finClosing=0;saveMeta(META);restart();};}
 function epE3(){
   const ph=pick((PG&&PG.autocopy)||["你上次说等大家都"]);
   openModal({head:"回声 Echo · 无观众之演",
@@ -291,9 +366,18 @@ function epE3(){
       setTimeout(()=>wm.remove(),1000);
       setTimeout(()=>{toast("它亮了一秒，又暗了。水印闪回旧版，随即恢复本地。");closeModal();
         const e=epGet();e.done=1;saveMeta(META);
+        finSeed();finBadge();
         const fe=(PG&&PG.final_entry)||{};
         setTimeout(()=>openModal({head:"静置 · 仅你可见",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${fe.text||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}],foot:fe.popup||""}),700);},2800);
     }},150);}
+/* ---------- 终章收束（幕4）：chaos 三 flag 齐 → 进度条→白屏→安装窗重现 ---------- */
+function finClose(){const e=epGet();if(e.finClosing)return;e.finClosing=1;saveMeta(META);
+  const bar=el("div");bar.style.cssText="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,80vw);height:6px;background:#1c242e;border-radius:3px;z-index:999";
+  const fill=el("div");fill.style.cssText="width:0;height:6px;background:#cbd5e0;border-radius:3px;transition:width 4s linear";bar.appendChild(fill);document.body.appendChild(bar);
+  requestAnimationFrame(()=>fill.style.width="100%");
+  setTimeout(()=>{bar.remove();const w=el("div");w.style.cssText="position:fixed;inset:0;background:#f2f4f6;z-index:998";document.body.appendChild(w);
+    setTimeout(()=>{w.remove();
+      openModal({head:"编辑软件 v2.3.1",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9">来源：editsoft.ink/local<br>它没有安装向导，桌面上却已经多了两个图标。<br>这一次，是你先找到它的。</div>`,btns:[{t:"你已安装过它",cls:"primary",fn:()=>{closeModal();finEnding();}}],foot:""});},1200);},4200);}
 
 /* ---------- Echo ---------- */
 function genComments(post){
@@ -307,7 +391,7 @@ function genComments(post){
   return pool.slice(0,8);
 }
 function likeCount(){return Math.round((20+S.vars.spread*30+S.vars.net*4)*rnd(.6,1.6));}
-function publish(){if(S.ending)return;if(epOn()){toast("发布通道已离线。见证数：0。");return;}
+function publish(){if(S.ending)return;if(epOn()){toast("发布通道已离线。见证数：0。");finChaosTick("spread");return;}
   const st=curPend();
   const cv=$("#cvW");
   /* 机制：每张发布图右下角都带"下载地址"角标——别人顺着它找来，是扩散的源头 */
@@ -588,6 +672,7 @@ function buildDesk(){
   mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
   mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
   mk("📃","结局记录.txt",showEndLog);
+  if(epOn()&&finGet().queue.length)mk("📥","待办队列",openFinQueue);
   refreshLogIcon();
   if(epOn())epDeskSync();
 }
@@ -597,7 +682,12 @@ const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置","闪�
 function epRow(){const e=META.ep||{};
   if(!e.unlocked)return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #2a3140;border-radius:6px"><b style="color:#5a6678">？？？ <span style="color:#4a5568;font-size:10px">未解锁</span></b><div style="font-size:11px;color:#5a6678;margin-top:3px">只有一个人还能修改现实。</div></div>`;
   const c=Object.keys(e.ev||{}).length;const fe=(PG&&PG.final_entry)||{};
-  return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #4a3a2a;border-radius:6px"><b style="color:#f6ad55">仅你可见 <span style="color:#68d391;font-size:10px">NOT ENDING · ${e.done?"已抵达":`静置 ${c}/3`}</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${e.done?(fe.popup||""):"全世界安静下来之后，才轮到你的故事。"}</div></div>`;}
+  return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #4a3a2a;border-radius:6px"><b style="color:#f6ad55">仅你可见 <span style="color:#68d391;font-size:10px">NOT ENDING · ${e.done?"已抵达":`静置 ${c}/3`}</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${e.done?(fe.popup||""):"全世界安静下来之后，才轮到你的故事。"}</div></div>${finRow()}`;}
+const FIN_ORDER=["零度","原主","橡皮","落款","同栏"];
+function finRow(){const e=META.ep||{};const ff=META.finFound||{};const n=Object.keys(ff).length;
+  if(!e.unlocked)return "";
+  const rows=FIN_ORDER.map(id=>{const f=!!ff[id];return `<div style="display:inline-block;margin:3px 6px 3px 0;font-size:11px;color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391">✓</span>':""}</div>`;}).join("");
+  return `<div style="margin:7px 0;padding:7px 9px;border-top:1px dashed #4a3a2a"><b style="color:#f6ad55">回信 <span style="color:#68d391;font-size:10px">终章 · ${n}/5</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${n?"收束之后，信还在写。":"处理完待办队列，信会自己拆开。"}</div>${rows}</div>`;}
 function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.lastChild;if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/${END_ORDER.length}).txt`;}}
 function showEndLog(){let n=0,rows="";
   for(const id of END_ORDER){const f=!!META.found[id];if(f)n++;

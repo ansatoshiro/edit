@@ -12,9 +12,9 @@
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <title>编辑软件 v2.3.1</title>
 <script>
-/* 仅"真鼠标 + 宽视口"才走桌面版；千问等嵌入面板一律手机端，且判定只进不退 */
+/* 仅"真鼠标 + 宽视口"才走桌面版；千问/通义等嵌入面板一律手机端，判定只进不退 */
 function _tw(){var d=document.documentElement;if(d.classList.contains('touch'))return;
-var qw=/qianwen|tongyi/i.test(navigator.userAgent||'');
+var qw=/qianwen|qwen|tongyi/i.test(navigator.userAgent||'');
 var fine=window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches;
 if(qw||!fine||innerWidth<1000)d.classList.add('touch');}
 _tw();addEventListener('resize',_tw);
@@ -122,6 +122,9 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .shake{animation:shk .5s}
 @keyframes shk{20%{transform:translate(-3px,2px)}40%{transform:translate(4px,-2px)}60%{transform:translate(-2px,-3px)}80%{transform:translate(3px,1px)}}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#c3c9d4;border-radius:4px}
+/* 右键菜单底部上滑形态（手机端） */
+#ctx.sheet{left:10px!important;right:10px!important;top:auto!important;bottom:58px!important;width:auto;min-width:0;border-radius:12px;padding:6px;box-shadow:0 -8px 40px rgba(0,0,0,.5);animation:sheetup .22s ease}
+@keyframes sheetup{from{transform:translateY(18px);opacity:.3}to{transform:translateY(0);opacity:1}}
 /* ===== 手机版界面（触屏设备自动启用）===== */
 html,body{-webkit-touch-callout:none}
 html.touch *{touch-action:manipulation}

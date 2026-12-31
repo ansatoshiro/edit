@@ -11,7 +11,10 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <title>编辑软件 v2.3.1</title>
-<script>if(window.matchMedia&&matchMedia('(pointer:coarse)').matches||innerWidth<820)document.documentElement.className+=' touch';</script>
+<script>
+function _tw(){var c=window.matchMedia&&matchMedia('(pointer:coarse)').matches;var t=c||innerWidth<820;document.documentElement.classList.toggle('touch',!!t);}
+_tw();addEventListener('resize',_tw);
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b6cb0'/%3E%3Cpath d='M8 22l6-12 4 8 3-4 3 8z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <style>
 :root{--tb:#20242b;--win:#f3f4f6;--acc:#2b6cb0;--danger:#c53030;--txt:#1a202c;--mut:#718096;--echo:#5a67d8}
@@ -45,7 +48,7 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;gap:6px;min-width:0}
 .stage .lab{color:#8b95a5;font-size:12px;letter-spacing:2px}
 .frame{background:#fff;padding:8px 8px 30px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:96%;position:relative}
-.frame canvas{display:block;max-width:100%;max-height:48vh;cursor:crosshair}
+.frame canvas{display:block;max-width:min(100%,640px);max-height:min(48vh,480px);cursor:crosshair}
 .frame .cap{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;color:#333;font-family:"Segoe Print","Microsoft YaHei",cursive}
 .edside{width:250px;background:#eceef2;border-left:1px solid #d8dce3;padding:14px;font-size:13px;color:#2d3748;overflow-y:auto}
 .edside h4{font-size:12px;color:var(--mut);letter-spacing:1px;margin:14px 0 8px;font-weight:600}
@@ -126,7 +129,7 @@ html.touch .edside{width:auto;flex:none;max-height:46%;border-left:none;border-t
 html.touch .stagerow{flex-direction:column;overflow-y:auto;gap:6px}
 html.touch .stage{padding:6px}
 html.touch .frame{padding:6px 6px 24px}
-html.touch .frame canvas{max-height:26vh}
+html.touch .frame canvas{max-height:min(26vh,340px)}
 html.touch .edfoot{height:auto;flex-wrap:wrap;padding:8px 10px;gap:8px}
 html.touch #icons{flex-direction:row;flex-wrap:wrap;gap:2px;top:8px;left:6px;right:6px}
 html.touch .icon{width:31%;padding:10px 2px}
@@ -578,7 +581,7 @@ function triggerEnding(id){
 }
 
 /* ---------- 窗口/桌面系统 ---------- */
-const TOUCH=document.documentElement.classList.contains('touch');
+function isTouch(){return document.documentElement.classList.contains('touch');}
 function ptr(e){/* pointer/touch → 统一坐标对象 */
   if(e.touches&&e.touches.length){const t=e.touches[0];return{x:t.clientX,y:t.clientY}}
   if(e.changedTouches&&e.changedTouches.length){const t=e.changedTouches[0];return{x:t.clientX,y:t.clientY}}
@@ -600,13 +603,12 @@ function toggleMax(id){const w=$(id);normalize(w);
   else{const r=w.getBoundingClientRect();maxed[id]={l:r.left+"px",t:r.top+"px",w:r.width+"px",h:r.height+"px"};w.style.left="6px";w.style.top="6px";w.style.width=(innerWidth-12)+"px";w.style.height=(innerHeight-52)+"px";w.style.borderRadius="0";}
   front(w);}
 function dragWindows(){
-  /* 手机版：窗口固定全屏，不拖动 */
-  if(TOUCH)return;
+  /* 手机版：窗口固定全屏，不拖动（动态判断，面板拉宽后恢复） */
   document.querySelectorAll(".tbar").forEach(bar=>{
     let sx,sy,ox,oy,drag=false;
     const move=e=>{if(!drag)return;const p=ptr(e),w=bar.parentElement;w.style.left=clamp(ox+p.x-sx,-w.clientWidth+90,innerWidth-70)+"px";w.style.top=clamp(oy+p.y-sy,0,innerHeight-74)+"px";};
     const up=()=>drag=false;
-    bar.addEventListener("pointerdown",e=>{if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);const p=ptr(e);sx=p.x;sy=p.y;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();
+    bar.addEventListener("pointerdown",e=>{if(isTouch())return;if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);const p=ptr(e);sx=p.x;sy=p.y;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();
       window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);});
   });
 }
@@ -627,10 +629,9 @@ function buildDesk(){
   const ic=$("#icons");
   let lastTap=0,lastFn=null;
   const mk=(emoji,name,fn)=>{const d=el("div","icon",`<div class="im">${emoji}</div><small>${name}</small>`);
-    if(TOUCH){/* 手机版：双击改为点按两次的检测（dblclick 在触屏不可靠） */
-      d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";
-        const now=Date.now();if(lastFn===fn&&now-lastTap<450){lastTap=0;fn();}else{lastTap=now;lastFn=fn;}};}
-    else{d.ondblclick=fn;d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";};}
+    d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";
+      if(isTouch()){/* 触屏：点按两次打开（dblclick 在触屏不可靠） */const now=Date.now();if(lastFn===fn&&now-lastTap<450){lastTap=0;fn();}else{lastTap=now;lastFn=fn;}}};
+    d.ondblclick=()=>{if(!isTouch())fn();};
     ic.appendChild(d);};
   mk("🖼","编辑软件 v2.3.1",()=>{openWin("#ed");render();});
   mk("◉","回声 Echo",()=>openWin("#echoWin"));

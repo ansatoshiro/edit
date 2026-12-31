@@ -175,6 +175,7 @@ function epGet(){let e=META.ep;if(!e||typeof e!=="object")e=META.ep={unlocked:0,
   if(e.active===undefined)e.active=1;
   if(!Array.isArray(e.del))e.del=[];
   if(!Array.isArray(e.last)||!e.last.length)e.last=["第1天 · 全家福（已编辑）","第3天 · 衣服在响（已编辑）","第5天 · 老屋，夏天（已编辑）"];
+  if(e.ev&&e.ev.e3&&!e.done)e.done=1;/* 旧存档自愈：第三幕演出已发生但完成标记没落盘 */
   return e;}
 function epOK(){return Object.keys(META.found).length>=END_ORDER.length}
 function epOn(){const e=epGet();return e.unlocked===1&&e.active!==0}
@@ -193,8 +194,8 @@ function epProof(n){const e=epGet();e.proof=clamp(e.proof+n,0,100);
   if(!e.ev.e2&&e.proof>=40&&e.mut.people)epEvent("e2");
   if(!e.ev.e3&&e.ev.e1&&e.ev.e2&&e.proof>=70)epEvent("e3");
   const fe=((PG||{}).events||{}).f0||{};
-  if(!e.ev.f0&&e.fin&&(e.fin.delta||0)>=((fe.need)||3))epEvent("f0");
-  if(e.fin&&!e.fin.done&&Math.random()<0.18){e.proof=clamp(e.proof+(Math.random()<0.5?-3:4),0,100);saveMeta(META);finChaosTick("invert");}
+  if(e.done&&!e.ev.f0&&e.fin&&(e.fin.delta||0)>=((fe.need)||3))epEvent("f0");
+  if(e.done&&e.fin&&!e.fin.done&&Math.random()<0.18){e.proof=clamp(e.proof+(Math.random()<0.5?-3:4),0,100);saveMeta(META);finChaosTick("invert");}
   saveMeta(META);}
 function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
   const d=((PG||{}).events||{})[k]||{};
@@ -273,10 +274,13 @@ function savePG(){const st=curPend();
   finChaosTick("conflict");
   S.pend=null;save();render();}
 /* 终章混沌三拍：spread（发布尝试）/ conflict（保存）/ invert（校对度自跳） */
-function finChaosTick(k){const e=epGet();if(!e.fin||e.fin.done)return;if(e.ev["c_"+k])return;
+function mailPush(text){MSGS.push({t:"回信",text,sys:true});
+  META.finMail=META.finMail||[];if(!META.finMail.includes(text))META.finMail.push(text);
+  while(META.finMail.length>16)META.finMail.shift();saveMeta(META);}
+function finChaosTick(k){const e=epGet();if(!e.done||!e.fin||e.fin.done)return;if(e.ev["c_"+k])return;
   e.ev["c_"+k]=1;saveMeta(META);
   const d=((PG&&PG.events)||{})["c_"+k]||{};
-  MSGS.push({t:"回信",text:`【${d.name||"扰动"}】${d.body||""}`,sys:true});toast(d.toast||"有什么在替你动手。");
+  mailPush(`【${d.name||"扰动"}】${d.body||""}`);toast(d.toast||"有什么在替你动手。");
   if(Object.keys(e.ev).filter(x=>x.startsWith("c_")).length>=3)setTimeout(finClose,1600);render();}
 /* 桌面同步：解锁后图标去版本号、标题栏去版本号、补挂原始版本文件夹 */
 function epDeskSync(){if(!epOn())return;
@@ -306,14 +310,15 @@ function showOrigFolder(){const a=loadOrig();const e=epGet();  const rows=a.leng
 /* ---------- 终章《回信》 v1.1 ---------- */
 const FIN={queue:0,handled:0,tend:{give:0,edit:0,strip:0},delta:0,done:0,end:null};
 function finGet(){const e=epGet();if(!e.fin)e.fin={queue:[],handled:[],tend:{give:0,edit:0,strip:0},delta:0,seen:{}};return e.fin;}
-function finSeed(){const e=epGet(),f=finGet();
+function finSeed(){const e=epGet();
   if(!e.done)return;/* 终章待办队列：静置期三个事件全部走完（e3 演出）后才出现 */
+  const f=finGet();
   const pool=(PG&&PG.queue)||[];const have=new Set(f.queue.map(q=>q.qid));
   for(const q of pool){if(have.has(q.qid)||e.seen[q.qid])continue;if(f.queue.length>=3)break;f.queue.push({qid:q.qid});}
   saveMeta(META);finBadge();}
 function finBadge(){const ic=document.querySelector("#icons");if(!ic)return;
-  let b=ic.querySelector("[data-fin]");const f=finGet();const n=f.queue.length;
-  if(!n||f.done){if(b)b.remove();return;}
+  let b=ic.querySelector("[data-fin]");const e0=epGet();const f=e0.done?e0.fin:null;const n=f&&f.queue?f.queue.length:0;
+  if(!e0.done||!n||f.done){if(b)b.remove();return;}
   if(!b){b=el("div","icon",'<div class="im">📥</div><small>待办队列</small>');b.dataset.fin="1";
     b.onclick=()=>{if(!isTouch())return;openFinQueue();};b.ondblclick=()=>{if(!isTouch())openFinQueue();};
     ic.appendChild(b);}
@@ -333,8 +338,9 @@ function finTreat(q0,choice){const e=epGet(),f=finGet();const q=q0;
   if(f.delta>=3)setTimeout(finReveal,1400);}
 function finReveal(){const e=epGet();if(e.ev.f0)return;e.ev.f0=1;saveMeta(META);
   const d=((PG&&PG.events)||{}).f0||{};
-  MSGS.push({t:"回信",text:`【${d.name||"同步流"}】${d.body||""}`,sys:true});toast(d.toast||"同步流里出现了数据。");
-  setTimeout(()=>openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}]}),900);if(S)render();}
+  mailPush(`【${d.name||"同步流"}】${d.body||""}`);toast(d.toast||"同步流里出现了数据。");
+  setTimeout(()=>openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:()=>{closeModal();
+    const e2=epGet();["spread","conflict","invert"].filter(k=>!e2.ev["c_"+k]).forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));}}]}),900);if(S)render();}
 function openFinQueue(){const f=finGet();if(!f.queue.length){toast("队列空了。该来的会自己来。");return;}
   const rows=f.queue.map(q=>{const it=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};const st=((PG&&PG.strangers)||{})[it.stranger]||{};
     return `<div class="post" style="margin-bottom:10px"><div class="ph">${it.who||"陌生人"} · 第 ? 天 · ${it.text||""}</div>
@@ -350,7 +356,7 @@ function finBars(){const f=finGet(),t=f.tend,total=t.give+t.edit+t.strip;
   const bar=(lab,v)=>`<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#8b95a5;margin-top:4px"><span style="width:34px">${lab}</span><div style="flex:1;height:6px;background:#1c242e;border-radius:3px"><div style="width:${Math.round(v/total*100)}%;height:6px;background:#f6ad55;border-radius:3px"></div></div></div>`;
   return `<div style="margin-top:8px">倾向图谱</div>${bar("归还",t.give)}${bar("改动",t.edit)}${bar("抹除",t.strip)}`;}
 function renderFinNote(){const f=$("#feed");if(!f||!epOn())return;const fn=document.querySelector(".fin-note");if(fn)fn.remove();
-  const e0=epGet(),f0=finGet();if(!e0.done||!f0.queue.length||f0.done)return;
+  const e0=epGet();if(!e0.done||!e0.fin||!e0.fin.queue.length||e0.fin.done)return;
   const box=el("div","post fin-note");box.style.marginTop="10px";box.innerHTML=`<div class="ph">待办队列 · ${finGet().queue.length} 条未处理</div><div style="padding:8px 10px"><button class="btn primary" id="finOpen">打开队列</button></div>`;
   f.appendChild(box);const b=$("#finOpen");if(b)b.onclick=openFinQueue;}
 function finEnding(){const e=epGet(),f=finGet(),t=f.tend;
@@ -363,30 +369,43 @@ function finEnding(){const e=epGet(),f=finGet(),t=f.tend;
   else hit="同栏";
   f.done=1;e.finEnd=hit;saveMeta(META);finBadge();
   META.finFound=META.finFound||{};META.finFound[hit]=Date.now();saveMeta(META);
+  showFinEnding(hit,false);}
+/* 回看终章结局：review=true 时只关闭覆盖层、回结局记录，不重开周目 */
+function showFinEnding(hit,review){
   const fe=((PG&&PG.finale_endings)||{})[hit]||{};
   let txt=fe.text||"";if(hit==="同栏"&&PG&&PG.b_note)txt+=`\n${PG.b_note}`;
   $("#endT").textContent=hit;$("#endP").textContent=txt;$("#endSys").textContent=fe.popup||"";
   $("#ending").classList.add("on");
-  $("#endBack").onclick=()=>{$("#ending").classList.remove("on");e.finClosing=0;saveMeta(META);restart();};}
+  if(review){$("#endBack").onclick=()=>{$("#ending").classList.remove("on");showEndLog();};}
+  else{$("#endBack").onclick=()=>{$("#ending").classList.remove("on");const e=epGet();e.finClosing=0;finReset();restart();
+    setTimeout(()=>toast("信回到了待寄的那一天。<br>这一次，可以换一种做法。"),1800);};}}
+/* 终章结算后回桌面：清空本轮终章状态，让信可以重新走一遍（5 个结局都能收齐） */
+function finReset(){const e=epGet();if(!e.done)return;
+  e.fin=null;["c_spread","c_conflict","c_invert"].forEach(k=>{delete e.ev[k];});delete e.ev.f0;e.finClosing=0;
+  ((PG&&PG.queue)||[]).forEach(q=>{delete e.seen[q.qid];});saveMeta(META);finSeed();finBadge();}
 function epE3(){
   const ph=pick((PG&&PG.autocopy)||["你上次说等大家都"]);
+  let iv=0,ended=false;
+  const finishE3=()=>{if(ended)return;ended=true;clearInterval(iv);
+    toast("它亮了一秒，又暗了。水印闪回旧版，随即恢复本地。");closeModal();
+    const wm=document.querySelector(".e3wm");if(wm)wm.remove();
+    const e=epGet();e.done=1;saveMeta(META);
+    finSeed();finBadge();finChaosTick("conflict");/* 幕3冲突拍：第三幕落定后才成立 */
+    const fe=(PG&&PG.final_entry)||{};
+    setTimeout(()=>openModal({head:"静置 · 仅你可见",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${fe.text||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}],foot:fe.popup||""}),700);};
   openModal({head:"回声 Echo · 无观众之演",
     body:`<div style="font-size:12px;color:#8b95a5;margin-bottom:6px">${(((PG||{}).events||{}).e3||{}).toast||"文案框里有字，不是你打的。"}</div><textarea id="e3t" readonly rows="3" style="width:100%;background:#0f141b;color:#cbd5e0;border:1px solid #2a3140;border-radius:6px;padding:8px;font:14px/1.6 monospace;resize:none"></textarea>`,
-    btns:[{t:"发 布",cls:"primary",fn:closeModal}]});
+    btns:[{t:"发 布",cls:"primary",fn:()=>finishE3()}]});
   const ta=$("#e3t");let i=0;
-  const iv=setInterval(()=>{if(!ta||!ta.isConnected){clearInterval(iv);return;}ta.value=ph.slice(0,++i);
-    if(i>=ph.length){clearInterval(iv);
+  iv=setInterval(()=>{if(!ta||!ta.isConnected){clearInterval(iv);finishE3();return;}ta.value=ph.slice(0,++i);
+    if(i>=ph.length){clearInterval(iv);if(ended)return;
       const b=document.querySelector(".modal-mask .btn.primary");
       if(b){b.style.filter="brightness(1.9)";b.style.boxShadow="0 0 14px rgba(246,173,85,.85)";
         setTimeout(()=>{if(b){b.style.filter="";b.style.boxShadow="";}},1200);}
-      const wm=el("div","",`<span style="font:10px monospace;color:#cbd5e0;background:rgba(10,12,16,.8);padding:2px 6px;border-radius:3px">editsoft.ink/get</span>`);
+      const wm=el("div","e3wm",`<span style="font:10px monospace;color:#cbd5e0;background:rgba(10,12,16,.8);padding:2px 6px;border-radius:3px">editsoft.ink/get</span>`);
       wm.style.cssText="position:fixed;right:14px;bottom:64px;z-index:99";document.body.appendChild(wm);
       setTimeout(()=>wm.remove(),1000);
-      setTimeout(()=>{toast("它亮了一秒，又暗了。水印闪回旧版，随即恢复本地。");closeModal();
-        const e=epGet();e.done=1;saveMeta(META);
-        finSeed();finBadge();
-        const fe=(PG&&PG.final_entry)||{};
-        setTimeout(()=>openModal({head:"静置 · 仅你可见",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${fe.text||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}],foot:fe.popup||""}),700);},2800);
+      setTimeout(()=>{finishE3();},2800);
     }},150);}
 /* ---------- 终章收束（幕4）：chaos 三 flag 齐 → 进度条→白屏→安装窗重现 ---------- */
 function finClose(){const e=epGet();if(e.finClosing)return;e.finClosing=1;saveMeta(META);
@@ -470,7 +489,9 @@ function pushDaily(){
 }
 function renderMsg(){
   const f=$("#msgList");f.innerHTML="";
-  MSGS.forEach(m=>{const b=el("div","bub"+(m.sys?" sys":""));b.innerHTML=`<span class="t">${m.t}</span>${m.text}`;f.appendChild(b);m.read=true;});
+  MSGS.forEach(m=>{if(m.t==="回信")return;const b=el("div","bub"+(m.sys?" sys":""));b.innerHTML=`<span class="t">${m.t}</span>${m.text}`;f.appendChild(b);m.read=true;});
+  if((META.finMail||[]).length){const h=el("div","fin-mail-head",`<span style="font:11px monospace;color:#f6ad55">回信 · 已存档 ${META.finMail.length} 封</span>`);h.style.cssText="margin:12px 0 6px;padding-top:10px;border-top:1px dashed #4a3a2a";f.appendChild(h);
+    META.finMail.forEach(t=>{const b=el("div","bub sys");b.innerHTML=`<span class="t">回信</span>${t}`;f.appendChild(b);});}
   const unread=MSGS.filter(m=>m.sys).length===0?0:0;
   $("#msgN").textContent="";$("#tbMsgN").textContent="";
 }
@@ -691,7 +712,7 @@ function buildDesk(){
   mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
   mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
   const logIc=mk("📃","结局记录.txt",showEndLog);logIc.dataset.log="1";
-  if(epOn()&&finGet().queue.length)mk("📥","待办队列",openFinQueue);
+  const _fe=epGet();if(epOn()&&_fe.done&&_fe.fin&&_fe.fin.queue.length)mk("📥","待办队列",openFinQueue);
   refreshLogIcon();
   if(epOn())epDeskSync();
 }
@@ -706,13 +727,14 @@ function epRow(){const e=META.ep||{};
 const FIN_ORDER=["零度","原主","橡皮","落款","同栏"];
 function finRow(){const e=META.ep||{};const ff=META.finFound||{};const n=Object.keys(ff).length;
   if(!e.unlocked)return "";
-  const rows=FIN_ORDER.map(id=>{const f=!!ff[id];return `<div style="display:inline-block;margin:3px 6px 3px 0;font-size:11px;color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391">✓</span>':""}</div>`;}).join("");
+  const rows=FIN_ORDER.map(id=>{const f=!!ff[id];return `<span style="display:inline-block;margin:3px 8px 3px 0;font-size:11px;color:${f?"#e2e8f0":"#5a6678"}">${f?`<span class="finview" data-id="${id}" style="cursor:pointer;text-decoration:underline;text-decoration-style:dotted">${id}</span>`:"？？？"}${f?' <span style="color:#68d391">✓</span>':""}</span>`;}).join("");
   return `<div style="margin:7px 0;padding:7px 9px;border-top:1px dashed #4a3a2a"><b style="color:#f6ad55">回信 <span style="color:#68d391;font-size:10px">终章 · ${n}/5</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${n?"收束之后，信还在写。":"处理完待办队列，信会自己拆开。"}</div>${rows}</div>`;}
 function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.querySelector("[data-log]");if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/${END_ORDER.length}).txt`;}}
 function showEndLog(){let n=0,rows="";
   for(const id of END_ORDER){const f=!!META.found[id];if(f)n++;
     rows+=`<div style="margin:7px 0;padding:7px 9px;border:1px solid ${f?"#3a4556":"#2a3140"};border-radius:6px"><b style="color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391;font-size:10px">已收录</span>':' <span style="color:#4a5568;font-size:10px">未抵达</span>'}</b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${f?(END[id]&&END[id].popup)||"":""}</div></div>`;}
-  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/${END_ORDER.length} · 返回桌面不会删除这里的字。</div>${rows}${n===END_ORDER.length?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">所有人生都被你活完了。它该走了。</div>':""}${epRow()}`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
+  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/${END_ORDER.length} · 返回桌面不会删除这里的字。</div>${rows}${n===END_ORDER.length?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">所有人生都被你活完了。它该走了。</div>':""}${epRow()}<div style="font-size:11px;color:#5a6678;margin-top:6px">回信里带下划线的结局，点名字可以重看全文。</div>`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
+  document.querySelectorAll(".modal-mask .finview").forEach(x=>x.onclick=()=>{const id=x.dataset.id;closeModal();showFinEnding(id,true);});
   refreshLogIcon();
 }
 /* 三步开机引导：仅首次进入编辑器触发，一次性 */

@@ -712,6 +712,7 @@ function buildDesk(){
   mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
   mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
   const logIc=mk("📃","结局记录.txt",showEndLog);logIc.dataset.log="1";
+  if(epOn()&&epGet().done)finSeed();/* 旧存档自愈后，桌面加载即补出待办队列 */
   const _fe=epGet();if(epOn()&&_fe.done&&_fe.fin&&_fe.fin.queue.length)mk("📥","待办队列",openFinQueue);
   refreshLogIcon();
   if(epOn())epDeskSync();

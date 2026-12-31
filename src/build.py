@@ -18,6 +18,7 @@ flat = {
     "comments": content["comments"]["comments"],
     "ui": content["ui"]["ui"],
     "endings": content["endings"]["endings"],
+    "postg": content.get("postg",{}),
 }
 # 用 photo id 建 map，并把 entities 的中文键映射到 PEOPLE id
 keymap = {"妈": "mom", "爸": "dad", "我": "self", "狗豆豆": "dog", "豆豆": "dog",

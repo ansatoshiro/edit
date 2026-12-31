@@ -592,6 +592,7 @@ function restart(){
   }
   try{localStorage.removeItem(SAVEKEY);}catch(e){}
   S=newState();MSGS=[];epDeskSync();
+  if(epe.unlocked&&epe.active===0)setTimeout(()=>toast("静置期已暂停。<br>右键桌面 →「◉ 回到静置期」恢复。"),1600);
   if(!META.guided){const tb=$("#tbEd");if(tb&&!tb.querySelector(".dot")){const d=document.createElement("span");d.className="dot";tb.appendChild(d);}}
   $("#ending").classList.remove("on");
   Object.keys(maxed).forEach(k=>maxed[k]=null);zTop.n=10;
@@ -689,7 +690,8 @@ const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置","闪�
 function epRow(){const e=META.ep||{};
   if(!e.unlocked)return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #2a3140;border-radius:6px"><b style="color:#5a6678">？？？ <span style="color:#4a5568;font-size:10px">未解锁</span></b><div style="font-size:11px;color:#5a6678;margin-top:3px">只有一个人还能修改现实。</div></div>`;
   const c=Object.keys(e.ev||{}).length;const fe=(PG&&PG.final_entry)||{};
-  return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #4a3a2a;border-radius:6px"><b style="color:#f6ad55">仅你可见 <span style="color:#68d391;font-size:10px">NOT ENDING · ${e.done?"已抵达":`静置 ${c}/3`}</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${e.done?(fe.popup||""):"全世界安静下来之后，才轮到你的故事。"}</div></div>${finRow()}`;}
+  const paused=e.active===0;
+  return `<div style="margin:7px 0;padding:7px 9px;border:1px solid ${paused?"#2a3140":"#4a3a2a"};border-radius:6px"><b style="color:${paused?"#8b95a5":"#f6ad55"}">仅你可见 <span style="color:${paused?"#e05252":"#68d391"};font-size:10px">NOT ENDING · ${paused?"已暂停":(e.done?"已抵达":`静置 ${c}/3`)}</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${paused?"右键桌面 →「◉ 回到静置期」即可恢复，进度不会丢。":(e.done?(fe.popup||""):"全世界安静下来之后，才轮到你的故事。")}</div></div>${finRow()}`;}
 const FIN_ORDER=["零度","原主","橡皮","落款","同栏"];
 function finRow(){const e=META.ep||{};const ff=META.finFound||{};const n=Object.keys(ff).length;
   if(!e.unlocked)return "";
@@ -771,7 +773,9 @@ window.addEventListener("DOMContentLoaded",()=>{
     const mk=(t,fn)=>{const i=el("div","tbtn",t);i.style.cssText="padding:10px 14px;font-size:13px;color:#e2e8f0;cursor:default;border-radius:6px";i.onmouseenter=i.style.background="#2d3748";i.onclick=()=>{ctx.style.display="none";fn();};ctx.appendChild(i);};
     mk("👀 把软件给家人看看",showFamily);mk("↱ 退出（明天继续）",()=>{S.flags.quit=1;checkEnding();save();render();});
     const _e=epGet();
-    if(_e.unlocked)mk(_e.active===0?"◉ 回到静置期":"◌ 暂停静置期",()=>{_e.active=_e.active===0?1:0;saveMeta(META);render();toast(_e.active?"安静回来了。":"正篇重新开始。这次还会遇见别人。");});
+    if(_e.unlocked)mk(_e.active===0?"◉ 回到静置期":"◌ 暂停静置期",()=>{_e.active=_e.active===0?1:0;saveMeta(META);
+      if(_e.active){epDeskSync();finBadge();}else{document.querySelectorAll("#icons [data-orig],#icons [data-fin]").forEach(x=>x.remove());}
+      render();toast(_e.active?"安静回来了。":"正篇重新开始。这次还会遇见别人。");});
     setTimeout(()=>document.addEventListener("click",()=>ctx.style.display="none",{once:true}),450);};
   const lastPointer={x:0,y:0};
   $("#desk").addEventListener("contextmenu",e=>{e.preventDefault();lastPointer.x=e.clientX;lastPointer.y=e.clientY;showCtx();});

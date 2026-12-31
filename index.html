@@ -884,13 +884,13 @@ function buildDesk(){
     d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";
       if(isTouch()){/* 触屏：点按两次打开（dblclick 在触屏不可靠） */const now=Date.now();if(lastFn===fn&&now-lastTap<450){lastTap=0;fn();}else{lastTap=now;lastFn=fn;}}};
     d.ondblclick=()=>{if(!isTouch())fn();};
-    ic.appendChild(d);};
+    ic.appendChild(d);return d;};
   mk("🖼","编辑软件 v2.3.1",()=>{openWin("#ed");render();});
   mk("◉","回声 Echo",()=>openWin("#echoWin"));
   mk("💬","消息中心",()=>openWin("#msg"));
   mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
   mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
-  mk("📃","结局记录.txt",showEndLog);
+  const logIc=mk("📃","结局记录.txt",showEndLog);logIc.dataset.log="1";
   if(epOn()&&finGet().queue.length)mk("📥","待办队列",openFinQueue);
   refreshLogIcon();
   if(epOn())epDeskSync();
@@ -907,7 +907,7 @@ function finRow(){const e=META.ep||{};const ff=META.finFound||{};const n=Object.
   if(!e.unlocked)return "";
   const rows=FIN_ORDER.map(id=>{const f=!!ff[id];return `<div style="display:inline-block;margin:3px 6px 3px 0;font-size:11px;color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391">✓</span>':""}</div>`;}).join("");
   return `<div style="margin:7px 0;padding:7px 9px;border-top:1px dashed #4a3a2a"><b style="color:#f6ad55">回信 <span style="color:#68d391;font-size:10px">终章 · ${n}/5</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${n?"收束之后，信还在写。":"处理完待办队列，信会自己拆开。"}</div>${rows}</div>`;}
-function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.lastChild;if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/${END_ORDER.length}).txt`;}}
+function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.querySelector("[data-log]");if(last){const s=last.querySelector("small");if(s)s.textContent=`结局记录 (${Object.keys(META.found).length}/${END_ORDER.length}).txt`;}}
 function showEndLog(){let n=0,rows="";
   for(const id of END_ORDER){const f=!!META.found[id];if(f)n++;
     rows+=`<div style="margin:7px 0;padding:7px 9px;border:1px solid ${f?"#3a4556":"#2a3140"};border-radius:6px"><b style="color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391;font-size:10px">已收录</span>':' <span style="color:#4a5568;font-size:10px">未抵达</span>'}</b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${f?(END[id]&&END[id].popup)||"":""}</div></div>`;}

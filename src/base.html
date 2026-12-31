@@ -12,8 +12,11 @@
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <title>编辑软件 v2.3.1</title>
 <script>
-/* 触屏/窄屏判定：一旦落入手机端就不再切回桌面（千问等窄面板预览固定走手机版） */
-function _tw(){if(window.matchMedia&&matchMedia('(pointer:coarse)').matches||innerWidth<820)document.documentElement.classList.add('touch');}
+/* 仅"真鼠标 + 宽视口"才走桌面版；千问等嵌入面板一律手机端，且判定只进不退 */
+function _tw(){var d=document.documentElement;if(d.classList.contains('touch'))return;
+var qw=/qianwen|tongyi/i.test(navigator.userAgent||'');
+var fine=window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches;
+if(qw||!fine||innerWidth<1000)d.classList.add('touch');}
 _tw();addEventListener('resize',_tw);
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b6cb0'/%3E%3Cpath d='M8 22l6-12 4 8 3-4 3 8z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">

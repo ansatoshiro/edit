@@ -31,7 +31,8 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .icon .im{font-size:30px;line-height:1.2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .icon small{display:block;margin-top:2px;word-break:break-all}
 #task{position:absolute;left:0;right:0;bottom:0;height:40px;background:var(--tb);display:flex;align-items:center;padding:0 8px;gap:6px;z-index:50}
-.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default;white-space:nowrap;flex:none}
+.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default;white-space:nowrap;flex:none;position:relative}
+.dot{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#e53e3e;box-shadow:0 0 6px rgba(229,62,62,.8)}
 .tbtn:hover{background:rgba(255,255,255,.08)}
 .tbtn.active{background:rgba(255,255,255,.14);box-shadow:inset 0 -2px 0 var(--acc)}
 #clock{margin-left:auto;color:#dfe3e8;font-size:12px;text-align:right;padding:0 10px;line-height:1.35}

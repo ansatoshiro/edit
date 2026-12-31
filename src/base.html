@@ -11,7 +11,11 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <title>编辑软件 v2.3.1</title>
-<script>if(window.matchMedia&&matchMedia('(pointer:coarse)').matches||innerWidth<820)document.documentElement.className+=' touch';</script>
+<script>
+/* 触屏/窄屏判定：一旦落入手机端就不再切回桌面（千问等窄面板预览固定走手机版） */
+function _tw(){if(window.matchMedia&&matchMedia('(pointer:coarse)').matches||innerWidth<820)document.documentElement.classList.add('touch');}
+_tw();addEventListener('resize',_tw);
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b6cb0'/%3E%3Cpath d='M8 22l6-12 4 8 3-4 3 8z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <style>
 :root{--tb:#20242b;--win:#f3f4f6;--acc:#2b6cb0;--danger:#c53030;--txt:#1a202c;--mut:#718096;--echo:#5a67d8}
@@ -24,7 +28,7 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .icon .im{font-size:30px;line-height:1.2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .icon small{display:block;margin-top:2px;word-break:break-all}
 #task{position:absolute;left:0;right:0;bottom:0;height:40px;background:var(--tb);display:flex;align-items:center;padding:0 8px;gap:6px;z-index:50}
-.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default}
+.tbtn{height:32px;min-width:44px;padding:0 10px;border-radius:4px;color:#dfe3e8;font-size:13px;display:flex;align-items:center;gap:6px;cursor:default;white-space:nowrap;flex:none}
 .tbtn:hover{background:rgba(255,255,255,.08)}
 .tbtn.active{background:rgba(255,255,255,.14);box-shadow:inset 0 -2px 0 var(--acc)}
 #clock{margin-left:auto;color:#dfe3e8;font-size:12px;text-align:right;padding:0 10px;line-height:1.35}
@@ -45,7 +49,7 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;gap:6px;min-width:0}
 .stage .lab{color:#8b95a5;font-size:12px;letter-spacing:2px}
 .frame{background:#fff;padding:8px 8px 30px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:96%;position:relative}
-.frame canvas{display:block;max-width:100%;max-height:48vh;cursor:crosshair}
+.frame canvas{display:block;max-width:min(100%,640px);max-height:min(48vh,480px);cursor:crosshair}
 .frame .cap{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;color:#333;font-family:"Segoe Print","Microsoft YaHei",cursive}
 .edside{width:250px;background:#eceef2;border-left:1px solid #d8dce3;padding:14px;font-size:13px;color:#2d3748;overflow-y:auto}
 .edside h4{font-size:12px;color:var(--mut);letter-spacing:1px;margin:14px 0 8px;font-weight:600}
@@ -126,7 +130,7 @@ html.touch .edside{width:auto;flex:none;max-height:46%;border-left:none;border-t
 html.touch .stagerow{flex-direction:column;overflow-y:auto;gap:6px}
 html.touch .stage{padding:6px}
 html.touch .frame{padding:6px 6px 24px}
-html.touch .frame canvas{max-height:26vh}
+html.touch .frame canvas{max-height:min(26vh,340px)}
 html.touch .edfoot{height:auto;flex-wrap:wrap;padding:8px 10px;gap:8px}
 html.touch #icons{flex-direction:row;flex-wrap:wrap;gap:2px;top:8px;left:6px;right:6px}
 html.touch .icon{width:31%;padding:10px 2px}
@@ -134,6 +138,21 @@ html.touch #task{height:46px}
 html.touch .btn{padding:10px 20px}
 html.touch #toasts{left:10px;right:10px;bottom:56px}
 html.touch .toast{max-width:none}
+html.touch .hint{color:#4a5568}
+/* 滑块加大触点，方便手指拖动 */
+html.touch input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:#c3cad6}
+html.touch input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+html.touch input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--acc);border:3px solid #fff}
+/* ===== 手机竖屏（<600px）紧凑布局 ===== */
+@media (max-width:600px){
+  html.touch .frame canvas{max-height:min(26vh,280px)}
+  html.touch #task{gap:3px;padding:0 4px}
+  html.touch .tbtn{min-width:0;padding:0 7px;font-size:11.5px;gap:4px}
+  html.touch #clock{font-size:10px;line-height:1.25;padding:0 4px;white-space:nowrap}
+  html.touch .edfoot{flex-wrap:wrap;gap:6px;padding:8px 10px}
+  html.touch .edfoot .path{flex:0 0 100%;order:-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html.touch .edfoot .btn{flex:1;text-align:center;padding:9px 4px;white-space:nowrap}
+}
 </style>
 </head>
 <body>

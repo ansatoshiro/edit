@@ -1,5 +1,5 @@
 /* 编辑软件 · 序章 — 离线壳缓存 */
-const CACHE = 'editsoft-obs-v0.9d';
+const CACHE = 'editsoft-obs-v0.9e';
 const SHELL = [
   './',
   './index.html',

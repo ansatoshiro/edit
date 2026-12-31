@@ -14,7 +14,7 @@ function loadMeta(){try{return JSON.parse(localStorage.getItem(METAKEY))||{found
 function saveMeta(m){try{localStorage.setItem(METAKEY,JSON.stringify(m))}catch(e){}}
 let META=loadMeta();
 let S = null;
-let cropMode=false,c0=null;
+let cropMode=false,c0=null,_ctxGesture=false;
 function newState(){return{
   day:1, saved:false,
   vars:{spread:0,keep:0,distort:0,fam:70,frn:60,net:50},

@@ -204,11 +204,11 @@ function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
   if(k==="e3")setTimeout(epE3,900);
   if(S)render();}
 function epR(id,fallback){const r=((PG||{}).reality||{})[id];return Array.isArray(r)?pick(r):(r||fallback);}
-function renderPostg(){const f=$("#feed");const e=epGet();
+function renderPostg(){const f=$("#feed");if(!f)return;const sc=$("#echoWin .wbody"),sct=sc?sc.scrollTop:0;f.className="ep";f.innerHTML="";const e=epGet();
   /* 热榜 */
   if(PG&&PG.hot&&PG.hot.length){const h=el("div","post");
     const order=(e.hot&&e.hot.length===PG.hot.length)?e.hot:PG.hot.map((_,i)=>i);
-    let html=`<div class="ph">城市热榜 · 排序没人管，想怎么排怎么排</div>`;
+    let html=`<div class="ph">城市热榜 · 点 ▲▼ 换位，街上会照着变</div>`;
     order.forEach((idx,pos)=>{html+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px;color:#cbd5e0"><span>${pos+1}. ${PG.hot[idx].t}</span><span style="color:#7f8b99"><span class="mini hotmv" data-p="${pos}" data-d="-1">▲</span>&nbsp;<span class="mini hotmv" data-p="${pos}" data-d="1">▼</span></span></div>`;});
     h.innerHTML=html;f.appendChild(h);
     h.querySelectorAll(".hotmv").forEach(b=>b.onclick=()=>{const p=+b.dataset.p,d=+b.dataset.d,o=[...order];
@@ -218,7 +218,7 @@ function renderPostg(){const f=$("#feed");const e=epGet();
   /* 陌生人帖子 */
   (PG?PG.feed:[]).forEach(po=>{const d=el("div","post");
     const txt=e.feed[po.id]||po.text;
-    d.innerHTML=`<div class="ph">${po.who} · 第 ? 天</div><div style="padding:8px 10px;font-size:14px;color:#e2e8f0;line-height:1.7">${txt}${e.feed[po.id]?' <span style="color:#f6ad55;font-size:10px">已校对</span>':""}</div><div class="acts"><span class="mini pedit">✎ 编辑文案</span></div>`;
+    d.innerHTML=`<div class="ph">${po.who} · 第 ? 天</div><div style="padding:8px 10px;font-size:14px;color:#e2e8f0;line-height:1.7">${txt}${e.feed[po.id]?' <span style="color:#f6ad55;font-size:10px">已校对</span>':""}</div><div class="acts"><span class="mini pedit">✎ 改文案</span></div>`;
     const wrap=el("div");
     const cms=e.mut[po.id]?((PG.mutated||{})[po.id]||[]):((PG.comments||{})[po.id]||[]);
     cms.forEach(c=>{const cc=el("div","cm");cc.innerHTML=`<span class="who">${c.who}</span><span>${c.text}</span>`;wrap.appendChild(cc);});
@@ -237,20 +237,29 @@ function renderPostg(){const f=$("#feed");const e=epGet();
       e.del.push(i);saveMeta(META);addOrig("动态 · "+String(lp[i]).slice(0,12));toast(epR("del","删掉了。没有回响。"));epProof(5);renderPostg();});
   }
   const note=el("div","empty");note.style.marginTop="10px";
-  note.innerHTML=`见证数 0 · 校对度 ${e.proof}%<br>这里只有你。改动不会消失，也不会传开。`;
-  f.appendChild(note);renderFinNote();}
+  note.innerHTML=`见证数 0 · 校对度 ${e.proof}%<br>改文案、换热榜、删动态、从合照里删人，都会让它涨；满 70 静置期走到头。<br>这里只有你。改动不会消失，也不会传开。`;
+  f.appendChild(note);renderFinNote();if(sc)sc.scrollTop=sct;}
 function editPost(po){const e=epGet();
-  openModal({head:`校对文案 · ${po.who}`,
-    body:`<div style="font-size:12px;color:#8b95a5;margin-bottom:6px">这是唯一能亲手写字的地方。写下的，世界会照着长出来。</div><textarea id="pgT" maxlength="60" rows="3" style="width:100%;background:#0f141b;color:#e2e8f0;border:1px solid #2a3140;border-radius:6px;padding:8px;font:14px/1.6 sans-serif;resize:none">${e.feed[po.id]||po.text}</textarea>`,
+  const cur=e.feed[po.id]||po.text;
+  const cs=((PG&&PG.choices)||{})[po.id]||[];
+  const apply=v=>{closeModal();const r=copyCheck(v);
+    if(r==="bad"){toast(pick((PG&&PG.refuse)||["该内容不在本地词库内。"]));return;}
+    if(r==="weird"){toast(pick((PG&&PG.weird)||["无法校验。"]));return;}
+    if(v===cur){toast("没有改动。");return;}
+    e.feed[po.id]=v;e.mut[po.id]=1;saveMeta(META);
+    toast(epR(po.id,"世界顺着你的字长了一下。"));epProof(6);renderPostg();};
+  const cands=cs.map((c,i)=>`<button class="pgch${c.t===cur?" cur":""}" data-i="${i}"><span class="tag">${c.k||"挑一句"}</span>${c.t}</button>`).join("");
+  openModal({head:`改文案 · ${po.who}`,
+    body:`<div style="font-size:12px;color:#8b95a5;margin-bottom:8px">从下面挑一句贴上去，或者自己写。点下去，评论区就会跟着换一套说法。</div>`+
+      (cands?`<div class="pgcs">${cands}</div>`:`<div class="pgcs empty">这一帖没有备好的句子，只能自己写。</div>`)+
+      `<details class="pgmore"><summary>✎ 自己写一句…</summary><textarea id="pgT" maxlength="60" rows="3">${cur}</textarea>`+
+      `<div style="font-size:11px;color:#7f8b99;margin-top:4px">最多 60 字，写下的字只留在帖子里。</div></details>`,
     btns:[
-      {t:"保存修改",cls:"primary",fn:()=>{const ta=$("#pgT");const v=((ta&&ta.value)||"").trim();closeModal();
-        const r=copyCheck(v);
-        if(r==="bad"){toast(pick((PG&&PG.refuse)||["该内容不在本地词库内。"]));return;}
-        if(r==="weird"){toast(pick((PG&&PG.weird)||["无法校验。"]));return;}
-        if(v===(e.feed[po.id]||po.text)){toast("没有改动。");return;}
-        e.feed[po.id]=v;e.mut[po.id]=1;saveMeta(META);
-        toast(epR(po.id,"世界顺着你的字长了一下。"));epProof(6);renderPostg();}},
-      {t:"算了",cls:"ghost",fn:closeModal}]});}
+      {t:"用我自己写的",cls:"primary",fn:()=>{const ta=$("#pgT");if(!ta)return;const v=(ta.value||"").trim();
+        if(!v){toast("还没写。");return;}apply(v);}},
+      {t:"算了",cls:"ghost",fn:closeModal}]});
+  const box=document.querySelector(".modal-mask .pgcs");
+  if(box)box.querySelectorAll(".pgch").forEach(b=>b.onclick=()=>{const c=cs[+b.dataset.i];if(c)apply(c.t);});}
 /* 后日谈模式下的保存：不走分享/发布，改写直接落进现实 */
 function savePG(){const st=curPend();
   const dirty=st.crop||st.bright!==100||st.sat!==100||Object.values(st.blur).some(v=>v>0);
@@ -298,6 +307,7 @@ function showOrigFolder(){const a=loadOrig();const e=epGet();  const rows=a.leng
 const FIN={queue:0,handled:0,tend:{give:0,edit:0,strip:0},delta:0,done:0,end:null};
 function finGet(){const e=epGet();if(!e.fin)e.fin={queue:[],handled:[],tend:{give:0,edit:0,strip:0},delta:0,seen:{}};return e.fin;}
 function finSeed(){const e=epGet(),f=finGet();
+  if(!e.done)return;/* 终章待办队列：静置期三个事件全部走完（e3 演出）后才出现 */
   const pool=(PG&&PG.queue)||[];const have=new Set(f.queue.map(q=>q.qid));
   for(const q of pool){if(have.has(q.qid)||e.seen[q.qid])continue;if(f.queue.length>=3)break;f.queue.push({qid:q.qid});}
   saveMeta(META);finBadge();}
@@ -340,6 +350,7 @@ function finBars(){const f=finGet(),t=f.tend,total=t.give+t.edit+t.strip;
   const bar=(lab,v)=>`<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#8b95a5;margin-top:4px"><span style="width:34px">${lab}</span><div style="flex:1;height:6px;background:#1c242e;border-radius:3px"><div style="width:${Math.round(v/total*100)}%;height:6px;background:#f6ad55;border-radius:3px"></div></div></div>`;
   return `<div style="margin-top:8px">倾向图谱</div>${bar("归还",t.give)}${bar("改动",t.edit)}${bar("抹除",t.strip)}`;}
 function renderFinNote(){const f=$("#feed");if(!f||!epOn())return;const fn=document.querySelector(".fin-note");if(fn)fn.remove();
+  const e0=epGet(),f0=finGet();if(!e0.done||!f0.queue.length||f0.done)return;
   const box=el("div","post fin-note");box.style.marginTop="10px";box.innerHTML=`<div class="ph">待办队列 · ${finGet().queue.length} 条未处理</div><div style="padding:8px 10px"><button class="btn primary" id="finOpen">打开队列</button></div>`;
   f.appendChild(box);const b=$("#finOpen");if(b)b.onclick=openFinQueue;}
 function finEnding(){const e=epGet(),f=finGet(),t=f.tend;
@@ -419,7 +430,7 @@ function publish(){if(S.ending)return;if(epOn()){toast("发布通道已离线。
   checkEnding();save();render();
 }
 function renderEcho(){
-  const f=$("#feed");f.innerHTML="";
+  const f=$("#feed");f.className="";f.innerHTML="";
   if(epOn()&&PG){$("#echoBadge").textContent="见证数 0";renderPostg();return;}
   $("#echoBadge").textContent=`粉丝 ${120+S.vars.spread*80+Math.round(rnd(0,3))}`;
   if(!S.posts.length){f.innerHTML=`<div class="empty">还没有发布任何内容。<br>回声 Echo · 你的动态会出现在这里</div>`;return;}
@@ -689,7 +700,7 @@ const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置","闪�
 /* 图鉴第 8 格：后日谈不算结局，永不写 META.found */
 function epRow(){const e=META.ep||{};
   if(!e.unlocked)return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #2a3140;border-radius:6px"><b style="color:#5a6678">？？？ <span style="color:#4a5568;font-size:10px">未解锁</span></b><div style="font-size:11px;color:#5a6678;margin-top:3px">只有一个人还能修改现实。</div></div>`;
-  const c=Object.keys(e.ev||{}).length;const fe=(PG&&PG.final_entry)||{};
+  const c=["e1","e2","e3"].filter(k=>(e.ev||{})[k]).length;const fe=(PG&&PG.final_entry)||{};
   const paused=e.active===0;
   return `<div style="margin:7px 0;padding:7px 9px;border:1px solid ${paused?"#2a3140":"#4a3a2a"};border-radius:6px"><b style="color:${paused?"#8b95a5":"#f6ad55"}">仅你可见 <span style="color:${paused?"#e05252":"#68d391"};font-size:10px">NOT ENDING · ${paused?"已暂停":(e.done?"已抵达":`静置 ${c}/3`)}</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${paused?"右键桌面 →「◉ 回到静置期」即可恢复，进度不会丢。":(e.done?(fe.popup||""):"全世界安静下来之后，才轮到你的故事。")}</div></div>${finRow()}`;}
 const FIN_ORDER=["零度","原主","橡皮","落款","同栏"];

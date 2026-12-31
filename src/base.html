@@ -85,6 +85,27 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 .cm .who{color:var(--mut);font-size:12px;flex:none;width:64px;white-space:nowrap;overflow:hidden}
 .cm.hot{color:#c53030}
 .empty{padding:60px 20px;text-align:center;color:#a0aec0;font-size:13px;line-height:2}
+/* 后日谈静置期：回声列表转深色主题，可点的项显示为可点 */
+#feed.ep .post{background:#151b23;border-color:#2a3140;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+#feed.ep .post .ph{color:#8b95a5}
+#feed.ep .post .acts{color:#8b95a5}
+#feed.ep .post .cm{color:#cbd5e0;border-top-color:#1f2733}
+#feed.ep .post .cm .who{color:#7f8b99}
+#feed.ep .post .mini{color:#63b3ed;cursor:pointer}
+#feed.ep .post .acts .pedit{margin-left:0;padding:4px 12px;border:1px solid #3a4a5e;border-radius:6px;color:#90cdf4;background:rgba(99,179,237,.1)}
+#feed.ep .post .hotmv{cursor:pointer;padding:0 3px}
+#feed.ep .empty{color:#8b95a5}
+/* 定型文候选（改文案弹窗内） */
+.pgch{display:block;width:100%;text-align:left;margin:6px 0;padding:9px 11px;border:1px solid #cbd5e0;border-radius:8px;background:#fff;color:#2d3748;font:13px/1.6 sans-serif;cursor:pointer}
+.pgch:hover{border-color:#5a67d8;background:#f0f1ff}
+.pgch.cur{border-color:#5a67d8;box-shadow:inset 3px 0 0 #5a67d8}
+.pgch small{display:block;color:#718096;font-size:11px;margin-top:2px}
+.pgch .tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;background:#e9ecf5;color:#5a67d8;font-size:11px}
+.pgch.cur .tag{background:#5a67d8;color:#fff}
+.pgch.cur::after{content:" · 当前";color:#5a67d8;font-size:11px}
+.pgmore{margin-top:10px;font-size:12px;color:#718096}
+.pgmore summary{cursor:pointer;color:#5a67d8;outline:none}
+.pgmore textarea{width:100%;margin-top:6px;background:#fff;color:#2d3748;border:1px solid #cbd5e0;border-radius:6px;padding:8px;font:13px/1.6 sans-serif;resize:none}
 /* 消息中心 */
 #msg{width:340px;height:520px}
 .msghead{height:44px;background:#2d3748;color:#fff;font-size:13px;display:flex;align-items:center;padding:0 14px;flex:none}

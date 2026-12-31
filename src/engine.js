@@ -392,7 +392,7 @@ function triggerEnding(id){
 }
 
 /* ---------- 窗口/桌面系统 ---------- */
-const TOUCH=document.documentElement.classList.contains('touch');
+function isTouch(){return document.documentElement.classList.contains('touch');}
 function ptr(e){/* pointer/touch → 统一坐标对象 */
   if(e.touches&&e.touches.length){const t=e.touches[0];return{x:t.clientX,y:t.clientY}}
   if(e.changedTouches&&e.changedTouches.length){const t=e.changedTouches[0];return{x:t.clientX,y:t.clientY}}
@@ -411,16 +411,15 @@ function toggleTask(id){const w=$(id);if(isVis(w))minWin(id);else{openWin(id);if
 const maxed={};
 function toggleMax(id){const w=$(id);normalize(w);
   if(maxed[id]){const p=maxed[id];w.style.left=p.l;w.style.top=p.t;w.style.width=p.w;w.style.height=p.h;w.style.borderRadius="8px";maxed[id]=null;}
-  else{const r=w.getBoundingClientRect();maxed[id]={l:r.left+"px",t:r.top+"px",w:r.width+"px",h:r.height+"px"};w.style.left="6px";w.style.top="6px";w.style.width=(innerWidth-12)+"px";w.style.height=(innerHeight-52)+"px";w.style.borderRadius="0";}
+  else{const r=w.getBoundingClientRect();maxed[id]={l:r.left+"px",t:r.top+"px",w:r.width+"px",h:r.height+"px"};w.style.left="6px";w.style.top="6px";w.style.width=Math.max(320,Math.min(innerWidth-12,1120))+"px";w.style.height=Math.max(220,Math.min(innerHeight-52,760))+"px";w.style.borderRadius="0";}
   front(w);}
 function dragWindows(){
-  /* 手机版：窗口固定全屏，不拖动 */
-  if(TOUCH)return;
+  /* 手机版：窗口固定全屏，不拖动（动态判断，面板拉宽后恢复） */
   document.querySelectorAll(".tbar").forEach(bar=>{
     let sx,sy,ox,oy,drag=false;
     const move=e=>{if(!drag)return;const p=ptr(e),w=bar.parentElement;w.style.left=clamp(ox+p.x-sx,-w.clientWidth+90,innerWidth-70)+"px";w.style.top=clamp(oy+p.y-sy,0,innerHeight-74)+"px";};
     const up=()=>drag=false;
-    bar.addEventListener("pointerdown",e=>{if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);const p=ptr(e);sx=p.x;sy=p.y;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();
+    bar.addEventListener("pointerdown",e=>{if(isTouch())return;if(e.target.tagName==="B")return;const w=bar.parentElement;normalize(w);const p=ptr(e);sx=p.x;sy=p.y;ox=w.offsetLeft;oy=w.offsetTop;drag=true;front(w);e.preventDefault();
       window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);});
   });
 }
@@ -441,10 +440,9 @@ function buildDesk(){
   const ic=$("#icons");
   let lastTap=0,lastFn=null;
   const mk=(emoji,name,fn)=>{const d=el("div","icon",`<div class="im">${emoji}</div><small>${name}</small>`);
-    if(TOUCH){/* 手机版：双击改为点按两次的检测（dblclick 在触屏不可靠） */
-      d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";
-        const now=Date.now();if(lastFn===fn&&now-lastTap<450){lastTap=0;fn();}else{lastTap=now;lastFn=fn;}};}
-    else{d.ondblclick=fn;d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";};}
+    d.onclick=e=>{document.querySelectorAll(".icon").forEach(x=>x.style.background="");e.currentTarget.style.background="rgba(255,255,255,.18)";
+      if(isTouch()){/* 触屏：点按两次打开（dblclick 在触屏不可靠） */const now=Date.now();if(lastFn===fn&&now-lastTap<450){lastTap=0;fn();}else{lastTap=now;lastFn=fn;}}};
+    d.ondblclick=()=>{if(!isTouch())fn();};
     ic.appendChild(d);};
   mk("🖼","编辑软件 v2.3.1",()=>{openWin("#ed");render();});
   mk("◉","回声 Echo",()=>openWin("#echoWin"));
@@ -495,10 +493,11 @@ window.addEventListener("DOMContentLoaded",()=>{
   $("#sS").oninput=e=>{curPend().sat=+e.target.value;render();};
   $("#btnRevert").onclick=()=>{S.pend=null;render();toast("已还原为本机最新版本。现实不回收。");};
   $("#btnSave").onclick=btnSave;
-  $("#btnCrop").onclick=()=>{cropMode=!cropMode;$("#btnCrop").classList.toggle("on",cropMode);$("#cvW").style.cursor=cropMode?"crosshair":"default";if(cropMode)$("#cropHint").textContent="在工作区拖出一个框，框外的人与物将不再存在。";};
+  $("#btnCrop").onclick=()=>{cropMode=!cropMode;$("#btnCrop").classList.toggle("on",cropMode);$("#cvW").style.cursor=cropMode?"crosshair":"default";$("#cvW").style.touchAction=cropMode?"none":"";if(cropMode)$("#cropHint").textContent="在工作区拖出一个框，框外的人与物将不再存在。";};
   const cv=$("#cvW");
   const cvPt=e=>{const r=cv.getBoundingClientRect(),p=ptr(e);return[(p.x-r.left)*420/r.width,(p.y-r.top)*315/r.height];};
-  cv.addEventListener("pointerdown",e=>{if(!cropMode||e.button)return;e.preventDefault();c0=cvPt(e);try{cv.setPointerCapture(e.pointerId)}catch(err){}});
+  cv.addEventListener("pointerdown",e=>{if(!cropMode||e.button)return;if(_ctxGesture)return;/* 双击后按住交给全局手势当右键 */
+    e.preventDefault();c0=cvPt(e);try{cv.setPointerCapture(e.pointerId)}catch(err){}});
   cv.addEventListener("pointermove",e=>{if(!cropMode||!c0)return;e.preventDefault();const[x,y]=cvPt(e);
     drawPhoto(cv,S.cur,curPend(),false);const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.strokeStyle="#63b3ed";c.lineWidth=2;c.strokeRect(Math.min(c0[0],x),Math.min(c0[1],y),Math.abs(x-c0[0]),Math.abs(y-c0[1]));});
   cv.addEventListener("pointerup",e=>{if(!cropMode||!c0)return;const[x,y]=cvPt(e);
@@ -515,6 +514,19 @@ window.addEventListener("DOMContentLoaded",()=>{
     mk("👀 把软件给家人看看",showFamily);mk("↱ 退出（明天继续）",()=>{S.flags.quit=1;checkEnding();save();render();});
     setTimeout(()=>document.addEventListener("click",()=>ctx.style.display="none",{once:true}),10);};
   $("#desk").addEventListener("contextmenu",e=>{e.preventDefault();showCtx(e.clientX,e.clientY);});
+  /* 手机端右键替代：连点两下后按住 → 呼出菜单（捕获阶段先于裁剪画布判定） */
+  let _taps=0,_lastTap=0,_hold=null,_hs=null;
+  document.addEventListener("pointerdown",e=>{
+    const now=Date.now();_taps=(now-_lastTap<1200)?_taps+1:1;_lastTap=now;
+    if(!isTouch()||_taps<2)return;
+    if(e.target.closest(".icon,.btn,.tbctl,.tbtn,input,button,#ctx,#boot,#ending,.toast"))return;
+    _ctxGesture=true;e.preventDefault();
+    const x=e.clientX,y=e.clientY;_hs={x,y};
+    _hold=setTimeout(()=>{_hold=null;_taps=0;showCtx(x,y);},480);},true);
+  document.addEventListener("pointermove",e=>{if(_hold&&_hs&&Math.hypot(e.clientX-_hs.x,e.clientY-_hs.y)>14){clearTimeout(_hold);_hold=null;_ctxGesture=false;}},true);
+  const _clearHold=()=>{if(_hold){clearTimeout(_hold);_hold=null;}setTimeout(()=>{_ctxGesture=false;},0);};
+  document.addEventListener("pointerup",_clearHold,true);
+  document.addEventListener("pointercancel",_clearHold,true);
   $("#tbStart").onclick=e=>{e.stopPropagation();showCtx(e.clientX-20,e.clientY-80);};
   boot();
 });

@@ -19,7 +19,8 @@
   B("解锁后日谈",()=>{const e=epGet();e.unlocked=1;e.active=1;saveMeta(META);epDeskSync();finSeed();finBadge();});
   B("暂停/恢复静置",()=>{const e=epGet();if(!e.unlocked){alert("未解锁");return;}e.active=e.active===0?1:0;saveMeta(META);
     if(e.active){epDeskSync();finSeed();finBadge();}else{document.querySelectorAll("#icons [data-orig],#icons [data-fin]").forEach(x=>x.remove());}});
-  B("补待办队列",()=>{finSeed();finBadge();});
+  B("置静置完成",()=>{const e=epGet();e.unlocked=1;e.active=1;e.done=1;e.proof=Math.max(e.proof||0,70);e.ev=e.ev||{};["e1","e2","e3"].forEach(k=>e.ev[k]=1);saveMeta(META);epDeskSync();finSeed();finBadge();renderEcho();});
+  B("补待办队列",()=>{const e=epGet();e.done=1;saveMeta(META);finSeed();finBadge();});
   B("触发收束",()=>{const e=epGet();e.finClosing=0;["c_spread","c_conflict","c_invert"].forEach(k=>e.ev[k]=1);saveMeta(META);finClose();});
   B("直接结局判定",()=>{finEnding();});
   B("打开待办队列",()=>{openFinQueue();});

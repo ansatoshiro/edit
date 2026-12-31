@@ -14,7 +14,7 @@ function loadMeta(){try{return JSON.parse(localStorage.getItem(METAKEY))||{found
 function saveMeta(m){try{localStorage.setItem(METAKEY,JSON.stringify(m))}catch(e){}}
 let META=loadMeta();
 let S = null;
-let cropMode=false,c0=null,_ctxGesture=false;
+let cropMode=false,c0=null;
 function newState(){return{
   day:1, saved:false,
   vars:{spread:0,keep:0,distort:0,fam:70,frn:60,net:50},
@@ -464,7 +464,7 @@ function showEndLog(){let n=0,rows="";
 function clock(){const d=new Date();$("#clock").innerHTML=`${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}<br><span style="color:#9aa5b5">第 ${S.day} 天 · ${d.getDate()}/${d.getMonth()+1}</span>`;setTimeout(clock,20000);}
 
 /* ---------- 调试浮层 ---------- */
-function dbg(){const d=$("#debug");if(d.style.display==="none")return;d.textContent=`spread:${Math.round(S.vars.spread)} keep:${Math.round(S.vars.keep)} distort:${Math.round(S.vars.distort)}\nfam:${S.vars.fam} frn:${S.vars.frn} net:${S.vars.net}  day:${S.day} posts:${S.posts.length}\nerased:${S.world.erased.join(",")||"无"}  flags:${Object.keys(S.flags).filter(k=>S.flags[k]).join(",")||"无"}\nnext: ${rules().map(([i,h])=>i+(h?"←✓":"")).join(" ")}`;}
+function dbg(){const d=$("#debug");if(d.style.display==="none")return;d.textContent=`spread:${Math.round(S.vars.spread)} keep:${Math.round(S.vars.keep)} distort:${Math.round(S.vars.distort)}\nfam:${S.vars.fam} frn:${S.vars.frn} net:${S.vars.net}  day:${S.day} posts:${S.posts.length}\nerased:${S.world.erased.join(",")||"无"}  flags:${Object.keys(S.flags).filter(k=>S.flags[k]).join(",")||"无"}\ntouch:${isTouch()} w:${innerWidth} fine:${matchMedia('(hover:hover) and (pointer:fine)').matches} coarse:${matchMedia('(pointer:coarse)').matches}\nua:${(navigator.userAgent||"").slice(0,110)}\nnext: ${rules().map(([i,h])=>i+(h?"←✓":"")).join(" ")}`;}
 document.addEventListener("keydown",e=>{if(e.key==="F2"){const d=$("#debug");d.style.display=d.style.display==="none"?"block":"none";dbg();}});
 
 /* ---------- 启动 ---------- */
@@ -496,7 +496,7 @@ window.addEventListener("DOMContentLoaded",()=>{
   $("#btnCrop").onclick=()=>{cropMode=!cropMode;$("#btnCrop").classList.toggle("on",cropMode);$("#cvW").style.cursor=cropMode?"crosshair":"default";$("#cvW").style.touchAction=cropMode?"none":"";if(cropMode)$("#cropHint").textContent="在工作区拖出一个框，框外的人与物将不再存在。";};
   const cv=$("#cvW");
   const cvPt=e=>{const r=cv.getBoundingClientRect(),p=ptr(e);return[(p.x-r.left)*420/r.width,(p.y-r.top)*315/r.height];};
-  cv.addEventListener("pointerdown",e=>{if(!cropMode||e.button)return;if(_ctxGesture)return;/* 双击后按住交给全局手势当右键 */
+  cv.addEventListener("pointerdown",e=>{if(!cropMode||e.button)return;
     e.preventDefault();c0=cvPt(e);try{cv.setPointerCapture(e.pointerId)}catch(err){}});
   cv.addEventListener("pointermove",e=>{if(!cropMode||!c0)return;e.preventDefault();const[x,y]=cvPt(e);
     drawPhoto(cv,S.cur,curPend(),false);const c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.strokeStyle="#63b3ed";c.lineWidth=2;c.strokeRect(Math.min(c0[0],x),Math.min(c0[1],y),Math.abs(x-c0[0]),Math.abs(y-c0[1]));});
@@ -507,26 +507,27 @@ window.addEventListener("DOMContentLoaded",()=>{
     c0=null;});
   cv.addEventListener("pointercancel",()=>{c0=null;});
   $("#endBack").onclick=restart;
-  /* 右键菜单（给家人看）：整个游戏区域都可触发；开始菜单提供明面入口 */
-  const showCtx=(px,py)=>{const ctx=$("#ctx");ctx.innerHTML="";ctx.style.display="block";
-    ctx.style.left=clamp(px,0,innerWidth-170)+"px";ctx.style.top=clamp(py,0,innerHeight-90)+"px";
-    const mk=(t,fn)=>{const i=el("div","tbtn",t);i.style.cssText="padding:6px 12px;font-size:12px;color:#e2e8f0;cursor:default";i.onmouseenter=i.style.background="#2d3748";i.onclick=()=>{ctx.style.display="none";fn();};ctx.appendChild(i);};
+  /* 右键菜单：手机端固定底部上滑弹出；桌面端跟随鼠标位置 */
+  const showCtx=()=>{const ctx=$("#ctx");ctx.innerHTML="";ctx.style.display="block";
+    if(isTouch()){ctx.className="sheet";ctx.style.left=ctx.style.top="";}
+    else{ctx.className="";ctx.style.left=clamp(lastPointer.x,0,innerWidth-170)+"px";ctx.style.top=clamp(lastPointer.y,0,innerHeight-90)+"px";}
+    const mk=(t,fn)=>{const i=el("div","tbtn",t);i.style.cssText="padding:10px 14px;font-size:13px;color:#e2e8f0;cursor:default;border-radius:6px";i.onmouseenter=i.style.background="#2d3748";i.onclick=()=>{ctx.style.display="none";fn();};ctx.appendChild(i);};
     mk("👀 把软件给家人看看",showFamily);mk("↱ 退出（明天继续）",()=>{S.flags.quit=1;checkEnding();save();render();});
-    setTimeout(()=>document.addEventListener("click",()=>ctx.style.display="none",{once:true}),10);};
-  $("#desk").addEventListener("contextmenu",e=>{e.preventDefault();showCtx(e.clientX,e.clientY);});
-  /* 手机端右键替代：连点两下后按住 → 呼出菜单（捕获阶段先于裁剪画布判定） */
+    setTimeout(()=>document.addEventListener("click",()=>ctx.style.display="none",{once:true}),450);};
+  const lastPointer={x:0,y:0};
+  $("#desk").addEventListener("contextmenu",e=>{e.preventDefault();lastPointer.x=e.clientX;lastPointer.y=e.clientY;showCtx();});
+  /* 手机端右键替代：第一次点按完全不拦截；连点两下后按住 2 秒 → 弹出底部菜单 */
   let _taps=0,_lastTap=0,_hold=null,_hs=null;
-  document.addEventListener("pointerdown",e=>{
+  document.addEventListener("pointerdown",e=>{lastPointer.x=e.clientX;lastPointer.y=e.clientY;
     const now=Date.now();_taps=(now-_lastTap<1200)?_taps+1:1;_lastTap=now;
     if(!isTouch()||_taps<2)return;
     if(e.target.closest(".icon,.btn,.tbctl,.tbtn,input,button,#ctx,#boot,#ending,.toast"))return;
-    _ctxGesture=true;e.preventDefault();
-    const x=e.clientX,y=e.clientY;_hs={x,y};
-    _hold=setTimeout(()=>{_hold=null;_taps=0;showCtx(x,y);},480);},true);
-  document.addEventListener("pointermove",e=>{if(_hold&&_hs&&Math.hypot(e.clientX-_hs.x,e.clientY-_hs.y)>14){clearTimeout(_hold);_hold=null;_ctxGesture=false;}},true);
-  const _clearHold=()=>{if(_hold){clearTimeout(_hold);_hold=null;}setTimeout(()=>{_ctxGesture=false;},0);};
+    _hs={x:e.clientX,y:e.clientY};
+    _hold=setTimeout(()=>{_hold=null;_taps=0;if(cropMode){c0=null;drawPhoto($("#cvW"),S.cur,curPend(),false);}showCtx();},2000);},true);
+  document.addEventListener("pointermove",e=>{if(_hold&&_hs&&Math.hypot(e.clientX-_hs.x,e.clientY-_hs.y)>16){clearTimeout(_hold);_hold=null;}},true);
+  const _clearHold=()=>{if(_hold){clearTimeout(_hold);_hold=null;}};
   document.addEventListener("pointerup",_clearHold,true);
   document.addEventListener("pointercancel",_clearHold,true);
-  $("#tbStart").onclick=e=>{e.stopPropagation();showCtx(e.clientX-20,e.clientY-80);};
+  $("#tbStart").onclick=e=>{e.stopPropagation();lastPointer.x=e.clientX;lastPointer.y=e.clientY-80;showCtx();};
   boot();
 });

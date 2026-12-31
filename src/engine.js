@@ -271,6 +271,13 @@ function finChaosTick(k){const e=epGet();if(!e.fin||e.fin.done)return;if(e.ev["c
   if(Object.keys(e.ev).filter(x=>x.startsWith("c_")).length>=3)setTimeout(finClose,1600);render();}
 /* 桌面同步：解锁后图标去版本号、标题栏去版本号、补挂原始版本文件夹 */
 function epDeskSync(){if(!epOn())return;
+  /* 全收集解锁引导：只亮一次，消息中心留言+红点+toast 指向编辑软件 */
+  const e0=epGet();
+  if(!e0.hinted){e0.hinted=1;saveMeta(META);
+    MSGS.push({t:"第 7 个结局之后",text:"结局记录.txt 多了一行没署名的字：<br>「只剩一个人能改现实了。剩下的人，只剩现实。」<br>打开编辑软件。这一次，没有观众。",sys:true});
+    const n=$("#msgN");if(n)n.textContent=MSGS.filter(m=>!m.read).length;
+    const tm=$("#tbMsg");if(tm)tm.classList.add("active");
+    setTimeout(()=>toast("消息中心亮了一下。"),1200);}
   const tb=document.querySelector("#ed .tbar");
   if(tb)for(const n of tb.childNodes)if(n.nodeType===3&&n.textContent.includes("编辑软件"))n.textContent="编辑软件 ";
   if(document.title.includes("v2.3.1"))document.title="编辑软件";

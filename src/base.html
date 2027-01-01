@@ -95,6 +95,25 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 #feed.ep .post .acts .pedit{margin-left:0;padding:4px 12px;border:1px solid #3a4a5e;border-radius:6px;color:#90cdf4;background:rgba(99,179,237,.1)}
 #feed.ep .post .hotmv{cursor:pointer;padding:0 3px}
 #feed.ep .empty{color:#8b95a5}
+/* 静置进度 & 街景 & 未读回执 */
+#feed.ep .epbar{margin:14px;padding:10px 12px;border:1px solid #2a3140;border-radius:8px;background:#151b23}
+#feed.ep .epbarh{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:#8b95a5}
+#feed.ep .epbarh b{color:#f6ad55;font-weight:400}
+#feed.ep .epbartrack{position:relative;height:6px;border-radius:3px;background:#1c242e;margin:20px 0 22px}
+#feed.ep .epbartrack>i{position:absolute;left:0;top:0;height:6px;background:#f6ad55;border-radius:3px;transition:width .5s}
+#feed.ep .epm{position:absolute;top:-15px;transform:translateX(-50%);font-size:10px;white-space:nowrap;color:#5a6678}
+#feed.ep .epm:first-of-type{transform:translateX(-30%)}
+#feed.ep .epm:last-of-type{transform:translateX(-70%)}
+#feed.ep .epm.on{color:#f6ad55}
+#feed.ep .epneed{font-size:11.5px;color:#8b95a5;line-height:1.65}
+#feed.ep .hotscene{margin-top:8px;padding-top:8px;border-top:1px dashed #2a3140;font-size:12px;color:#a0aec0;line-height:1.6}
+.bub.epnew{border-left:3px solid #f6ad55}
+.bub .epnewtag{position:absolute;right:18px;bottom:8px;font-size:9px;color:#b7791f;border:1px solid #b7791f;border-radius:3px;padding:0 3px;line-height:1.4}
+.bub .epnote{margin-top:5px;color:#718096;font-size:12px}
+.tbtn.unread{animation:epblink 1.05s ease-in-out infinite;color:#f6e05e;box-shadow:0 0 0 1px rgba(246,224,94,.45)}
+.icon.unread{animation:epblink 1.05s ease-in-out infinite}
+.icon.unread .im{filter:drop-shadow(0 0 7px #f6e05e)}
+@keyframes epblink{0%,100%{opacity:1}50%{opacity:.35}}
 /* 定型文候选（改文案弹窗内） */
 .pgch{display:block;width:100%;text-align:left;margin:6px 0;padding:9px 11px;border:1px solid #cbd5e0;border-radius:8px;background:#fff;color:#2d3748;font:13px/1.6 sans-serif;cursor:pointer}
 .pgch:hover{border-color:#5a67d8;background:#f0f1ff}

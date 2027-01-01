@@ -130,7 +130,7 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 #boot .prog i{display:block;height:100%;width:0;background:var(--acc);transition:width 1s linear}
 #boot .st{color:#7f8b9c;font-size:12.5px;height:18px}
 #boot button{display:none}
-#ending{position:absolute;inset:0;background:#000;color:#d8dde5;z-index:350;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 2.5s;pointer-events:none}
+#ending{position:absolute;inset:0;background:#000;color:#d8dde5;z-index:89999;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 2.5s;pointer-events:none}/* 层级抬高：窗口 z 随点击单调递增，原来 350 会被窗户盖住，结算画面弹了也看不见 */
 #ending.on{opacity:1;pointer-events:auto}
 #ending .inner{max-width:620px;padding:40px;text-align:center}
 #ending .etag{font-size:12px;letter-spacing:6px;color:#5f6b7a;margin-bottom:18px}
@@ -427,7 +427,7 @@ function epProof(n){const e=epGet();e.proof=clamp(e.proof+n,0,100);
   if(!e.ev.e2&&e.proof>=40&&e.mut.people)epEvent("e2");
   if(!e.ev.e3&&e.ev.e1&&e.ev.e2&&e.proof>=70)epEvent("e3");
   const fe=((PG||{}).events||{}).f0||{};
-  if(e.done&&!e.ev.f0&&e.fin&&(e.fin.delta||0)>=((fe.need)||3))epEvent("f0");
+  if(e.done&&!e.ev.f0&&e.fin&&(e.fin.handled||[]).length>=((fe.need)||3))epEvent("f0");/* 修复：同上，按 handled 计数 */
   if(e.done&&e.fin&&!e.fin.done&&Math.random()<0.18){e.proof=clamp(e.proof+(Math.random()<0.5?-3:4),0,100);saveMeta(META);finChaosTick("invert");}
   saveMeta(META);}
 function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
@@ -568,12 +568,19 @@ function finTreat(q0,choice){const e=epGet(),f=finGet();const q=q0;
   epProof(6);saveMeta(META);finBadge();renderFinNote();
   toast(choice==="give"?"原样归还。它没有变化，这很难得。":choice==="edit"?"按你的意愿改过了。原始版本已归档。":"水印抹掉了。图还在，来源没了。");
   if(choice==="edit"){const q2=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};if(q2.pid){S.cur=q2.pid;S.pend=null;if(S.vars)openWin("#ed");render();}}
-  if(f.delta>=3)setTimeout(finReveal,1400);}
+  if((f.handled||[]).length>=3)setTimeout(finReveal,1400);}/* 修复：用 handled 计数触发，不再依赖 delta（旧存档 delta 可能残留为 0） */
 function finReveal(){const e=epGet();if(e.ev.f0)return;e.ev.f0=1;saveMeta(META);
   const d=((PG&&PG.events)||{}).f0||{};
   mailPush(`【${d.name||"同步流"}】${d.body||""}`);toast(d.toast||"同步流里出现了数据。");
-  setTimeout(()=>openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:()=>{closeModal();
-    const e2=epGet();["spread","conflict","invert"].filter(k=>!e2.ev["c_"+k]).forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));}}]}),900);if(S)render();}
+  let chainStarted=false;/* 兜底：链只依赖一次点击太脆，弹窗被顶掉/玩家切走也要能走完 */
+  const runChain=()=>{if(chainStarted)return;chainStarted=true;clearTimeout(fb);const e2=epGet();
+    if(!e2.fin||e2.fin.done)return;
+    ["spread","conflict","invert"].filter(k=>!e2.ev["c_"+k]).forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));};
+  /* 兜底只在"同步流弹窗还挂着且没人点"时生效：玩家点过/弹窗已不在，就不能再去关别的弹窗（会误关后面的安装窗→卡死） */
+  const syncShown=()=>{const h=document.querySelector(".modal-mask .mhead");return !!h&&h.textContent.indexOf(d.name||"同步流")>=0;};
+  const fb=setTimeout(()=>{if(chainStarted)return;if(syncShown())closeModal();runChain();},15000);
+  setTimeout(()=>openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:()=>{clearTimeout(fb);closeModal();runChain();}}]}),900);
+  if(S)render();}
 function openFinQueue(){const f=finGet();if(!f.queue.length){toast("队列空了。该来的会自己来。");return;}
   const rows=f.queue.map(q=>{const it=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};const st=((PG&&PG.strangers)||{})[it.stranger]||{};
     return `<div class="post" style="margin-bottom:10px"><div class="ph">${it.who||"陌生人"} · 第 ? 天 · ${it.text||""}</div>
@@ -610,12 +617,15 @@ function showFinEnding(hit,review){
   $("#endT").textContent=hit;$("#endP").textContent=txt;$("#endSys").textContent=fe.popup||"";
   $("#ending").classList.add("on");
   if(review){$("#endBack").onclick=()=>{$("#ending").classList.remove("on");showEndLog();};}
-  else{$("#endBack").onclick=()=>{$("#ending").classList.remove("on");const e=epGet();e.finClosing=0;finReset();restart();
+  else{const bt=$("#endBack");/* 防误触：结算画面淡入需要 2.5s，期间锁住按钮，避免一闪光就跳掉 */
+    bt.style.pointerEvents="none";setTimeout(()=>{bt.style.pointerEvents="";},900);
+    bt.onclick=()=>{$("#ending").classList.remove("on");const e=epGet();e.finClosing=0;finReset();restart();
     setTimeout(()=>toast("信回到了待寄的那一天。<br>这一次，可以换一种做法。"),1800);};}}
 /* 终章结算后回桌面：清空本轮终章状态，让信可以重新走一遍（5 个结局都能收齐） */
 function finReset(){const e=epGet();if(!e.done)return;
   e.fin=null;["c_spread","c_conflict","c_invert"].forEach(k=>{delete e.ev[k];});delete e.ev.f0;e.finClosing=0;
-  ((PG&&PG.queue)||[]).forEach(q=>{delete e.seen[q.qid];});saveMeta(META);finSeed();finBadge();}
+  ((PG&&PG.queue)||[]).forEach(q=>{delete e.seen[q.qid];if(q.stranger)delete e.seen["s_"+q.stranger];});/* 修复：陌生人标记也要清，否则下一轮 delta 到不了 3，同步流永不触发 */
+  saveMeta(META);finSeed();finBadge();}
 function epE3(){
   const ph=pick((PG&&PG.autocopy)||["你上次说等大家都"]);
   let iv=0,ended=false;
@@ -642,12 +652,24 @@ function epE3(){
     }},150);}
 /* ---------- 终章收束（幕4）：chaos 三 flag 齐 → 进度条→白屏→安装窗重现 ---------- */
 function finClose(){const e=epGet();if(e.finClosing)return;e.finClosing=1;saveMeta(META);
-  const bar=el("div");bar.style.cssText="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,80vw);height:6px;background:#1c242e;border-radius:3px;z-index:999";
+  const bar=el("div");bar.style.cssText="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,80vw);height:6px;background:#1c242e;border-radius:3px;z-index:89998";
   const fill=el("div");fill.style.cssText="width:0;height:6px;background:#cbd5e0;border-radius:3px;transition:width 4s linear";bar.appendChild(fill);document.body.appendChild(bar);
   requestAnimationFrame(()=>fill.style.width="100%");
-  setTimeout(()=>{bar.remove();const w=el("div");w.style.cssText="position:fixed;inset:0;background:#f2f4f6;z-index:998";document.body.appendChild(w);
+  setTimeout(()=>{bar.remove();const w=el("div");w.style.cssText="position:fixed;inset:0;background:#f2f4f6;z-index:89997";document.body.appendChild(w);
     setTimeout(()=>{w.remove();
       openModal({head:"编辑软件 v2.3.1",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9">来源：editsoft.ink/local<br>它没有安装向导，桌面上却已经多了两个图标。<br>这一次，是你先找到它的。</div>`,btns:[{t:"你已安装过它",cls:"primary",fn:()=>{closeModal();finEnding();}}],foot:""});},1200);},4200);}
+
+/* 修复：终章结算画面因刷新/切窗丢失时，载入后自动补回，玩家不会卡在"回信 N/5"且无事可做 */
+function finResume(){const e=epGet();if(!epOn()||!e.done||!e.fin)return;
+  if(e.fin.done&&e.finEnd){setTimeout(()=>showFinEnding(e.finEnd,false),700);return;}
+  if(e.finClosing&&!e.fin.done){e.finClosing=0;saveMeta(META);setTimeout(finClose,900);return;}
+  /* 修复：队列已点完但结算链被刷新/切窗打断——载入后从断点自动续上 */
+  if(!e.fin.done&&(e.fin.handled||[]).length>=3){
+    if(!e.ev.f0){setTimeout(finReveal,900);return;}/* 同步流还没放 → 补放 */
+    const missing=["spread","conflict","invert"].filter(k=>!e.ev["c_"+k]);
+    if(missing.length){missing.forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));return;}/* 扰动缺哪个补哪个，补齐自动进白屏 */
+    setTimeout(finClose,900);}/* 扰动已齐 → 继续结算 */
+}
 
 /* ---------- Echo ---------- */
 function genComments(post){
@@ -1060,6 +1082,7 @@ window.addEventListener("DOMContentLoaded",()=>{
   document.addEventListener("pointercancel",_clearHold,true);
   $("#tbStart").onclick=e=>{e.stopPropagation();lastPointer.x=e.clientX;lastPointer.y=e.clientY-80;showCtx();};
   boot();
+  finResume();
 });
 
 </script>

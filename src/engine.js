@@ -624,11 +624,14 @@ function ctx(){return{
   pubAge:S.day-(S.flags.pubDay||99),
   brightMax:Math.max(100,...Object.values(S.world.bright||{})),
   showedFamily:S.flags.showFam?1:0,delComments:S.flags.delComments?1:0,
+  cityErased:S.world.erased.includes("city")?1:0,
+  cityBlur:(S.world.blur&&S.world.blur.city)||0,
 }}
 /* qwen4 复核采纳版：无名需已付代价、潘多拉双路线（狂发 / 发一张让它烧三天）、崩塌与互斥、回归需真门槛 */
 function rules(){
   const c=ctx(),f=S.flags;
   return[
+    ["删除楼层", (c.cityErased||c.cityBlur>=80)&&!S.ending],
     ["无名", c.selfErased&& (c.distort>=45||c.rel.family<40||c.rel.friends<40)],
     ["潘多拉", c.spread>=50&&c.distort<85&&(c.published>=4||(c.published>=1&&c.pubAge>=3))],
     ["闪耀世界", c.brightMax>=280],
@@ -668,6 +671,22 @@ function restart(){
   $("#boot").style.display="";$("#bootBar").style.width="0";$("#bootT").textContent="正在初始化…";$("#bootGo").style.display="none";
   setTimeout(boot,150);
 }
+function endVariant(id){
+  const E=END[id];if(id!=="删除楼层"||!E)return {text:E.text,popup:E.popup};
+  const w=S.world||{},erased=w.erased||[],blur=w.blur||{};
+  const cGone=erased.includes("city"),cBlur=(blur.city||0)>=80;
+  const lGone=erased.includes("line"),lBlur=(blur.line||0)>=80;
+  if(cGone){
+    if(lGone)return {text:E.textShirtGone||E.text,popup:E.popupShirtGone||E.popup};
+    if(lBlur)return {text:E.textShirtBlur||E.text,popup:E.popupShirtBlur||E.popup};
+    return {text:E.text,popup:E.popup};
+  }
+  if(cBlur){
+    if(lBlur||lGone)return {text:E.textBlurShirtBlur||E.textBlur||E.text,popup:E.popupBlurShirtBlur||E.popupBlur||E.popup};
+    return {text:E.textBlur||E.text,popup:E.popupBlur||E.popup};
+  }
+  return {text:E.text,popup:E.popup};
+}
 function triggerEnding(id){
   S.ending=id;save();freeze();
   if(!META.found[id]){META.found[id]=Date.now();META.runs=(META.runs||0)+1;saveMeta(META);}
@@ -677,9 +696,10 @@ function triggerEnding(id){
   const iv=setInterval(()=>{
     if(i<lines.length){toast(lines[i],4000);document.body.classList.add("shake");setTimeout(()=>document.body.classList.remove("shake"),600);i++;}
     else{clearInterval(iv);
+      const EV=endVariant(id);
       $("#endT").textContent=id;
-      $("#endP").textContent=END[id].text;
-      $("#endSys").textContent=END[id].popup;
+      $("#endP").textContent=EV.text;
+      $("#endSys").textContent=EV.popup;
       $("#ending").classList.add("on");
     }
   },1800);
@@ -749,7 +769,7 @@ function buildDesk(){
   if(epOn())epDeskSync();
 }
 /* 结局图鉴：跨周目收集，桌面 txt 入口 */
-const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置","闪耀世界"];
+const END_ORDER=["无名","沉溺","潘多拉","崩塌","回归","静置","闪耀世界","删除楼层"];
 /* 图鉴第 8 格：后日谈不算结局，永不写 META.found */
 function epRow(){const e=META.ep||{};
   if(!e.unlocked)return `<div style="margin:7px 0;padding:7px 9px;border:1px solid #2a3140;border-radius:6px"><b style="color:#5a6678">？？？ <span style="color:#4a5568;font-size:10px">未解锁</span></b><div style="font-size:11px;color:#5a6678;margin-top:3px">只有一个人还能修改现实。</div></div>`;
@@ -765,10 +785,17 @@ function refreshLogIcon(){const ic=$("#icons");if(!ic)return;const last=ic.query
 function showEndLog(){let n=0,rows="";
   for(const id of END_ORDER){const f=!!META.found[id];if(f)n++;
     rows+=`<div style="margin:7px 0;padding:7px 9px;border:1px solid ${f?"#3a4556":"#2a3140"};border-radius:6px"><b style="color:${f?"#e2e8f0":"#5a6678"}">${f?id:"？？？"}${f?' <span style="color:#68d391;font-size:10px">已收录</span>':' <span style="color:#4a5568;font-size:10px">未抵达</span>'}</b><div style="font-size:11px;color:#8b95a5;margin-top:3px">${f?(END[id]&&END[id].popup)||"":""}</div></div>`;}
-  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/${END_ORDER.length} · 返回桌面不会删除这里的字。</div>${rows}${n===END_ORDER.length?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">所有人生都被你活完了。它该走了。</div>':""}${epRow()}<div style="font-size:11px;color:#5a6678;margin-top:6px">回信里带下划线的结局，点名字可以重看全文。</div>`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
+  openModal({head:"结局记录.txt",body:`<div style="font-size:12px;color:#cbd5e0;margin-bottom:6px">记事本 · 开机自动同步 · 已收录 ${n}/${END_ORDER.length} · 返回桌面不会删除这里的字。</div>${rows}${n===END_ORDER.length?'<div style="color:#f6ad55;font-size:12px;margin-top:7px">所有人生都被你活完了。它该走了。</div>':""}${epRow()}${trueOK()?'<div id="trueRow" style="margin:7px 0;padding:7px 9px;border:1px solid #4a3a2a;cursor:pointer"><b style="color:#f6ad55">✦ 原图 <span style="color:#68d391;font-size:10px">真·结局</span></b><div style="font-size:11px;color:#8b95a5;margin-top:3px">所有名字之后，还有一张没被改过的图。点一下。</div></div>':""}<div style="font-size:11px;color:#5a6678;margin-top:6px">回信里带下划线的结局，点名字可以重看全文。</div>`,btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"这些不是游戏提示。是发生过的事。"});
   document.querySelectorAll(".modal-mask .finview").forEach(x=>x.onclick=()=>{const id=x.dataset.id;closeModal();showFinEnding(id,true);});
+  const tr=$("#trueRow");if(tr)tr.onclick=()=>{closeModal();showTrueEnding();};
   refreshLogIcon();
 }
+/* 真·结局：13 项全部收录后解锁《原图》。随时可回看；首次达成时消息中心提示一次 */
+function trueOK(){return Object.keys(META.found).length>=END_ORDER.length&&!!(META.ep&&META.ep.done)&&Object.keys(META.finFound||{}).length>=FIN_ORDER.length;}
+function showTrueEnding(){const t=((PG&&PG.true_ending)||{});if(!t.title){toast("这一页还是空的。");return;}
+  $("#endT").textContent=t.title;$("#endP").textContent=t.text||"";$("#endSys").textContent=t.popup||"";
+  $("#ending").classList.add("on");
+  $("#endBack").onclick=()=>{$("#ending").classList.remove("on");};}
 /* 三步开机引导：仅首次进入编辑器触发，一次性 */
 const GUIDE=[["① 改","左边是草稿，右边是现实。<br>亮度、饱和度、模糊滑杆随便动；想删掉画面里的人或物，先点亮「裁剪模式」再在左图拖一个框。"],["② 存","改动只有按下「保存」才会写进现实。<br>保存之后不会撤销——软件不回收，记忆也不。"],["③ 发","「发布」会把这张照片放上回声 Echo。<br>被看见就会扩散，扩散就不归你管了。给家人看（右键菜单）也是同理。"]];
 function guideSeq(){if(S.flags.guided)return;S.flags.guided=1;if(!META.guided){META.guided=1;saveMeta(META);}save();let i=0;
@@ -859,4 +886,9 @@ window.addEventListener("DOMContentLoaded",()=>{
   $("#tbStart").onclick=e=>{e.stopPropagation();lastPointer.x=e.clientX;lastPointer.y=e.clientY-80;showCtx();};
   boot();
   finResume();
+  /* 真·结局一次性提示：全部收录后，消息中心多一行没署名的字 */
+  if(trueOK()&&!META.trueSeen){META.trueSeen=1;saveMeta(META);
+    MSGS.push({t:"所有名字之后",text:"结局记录.txt 的末尾多了一个 ✦。没有署名。点开看看最后一张图。",sys:true});
+    const n=$("#tbMsgN");if(n)n.textContent=MSGS.filter(m=>!m.read).length;
+    const tm=$("#tbMsg");if(tm)tm.classList.add("active");}
 });

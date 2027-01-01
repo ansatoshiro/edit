@@ -172,6 +172,7 @@ function countEnts(pid,st){return PHOTOS[pid].ents.filter(e=>PHOTOS[pid].ent[e]&
 const ORIGKEY="editsoft_orig_v1";
 function epGet(){let e=META.ep;if(!e||typeof e!=="object")e=META.ep={unlocked:0,proof:0,ev:{},feed:{},mut:{},hot:null,del:[],seen:{}};
   for(const k of ["ev","feed","mut","seen"])if(!e[k]||typeof e[k]!=="object")e[k]={};
+  if(!e.stat||typeof e.stat!=="object")e.stat={edit:0,hot:0,del:0,save:0};
   if(e.active===undefined)e.active=1;
   if(!Array.isArray(e.del))e.del=[];
   if(!Array.isArray(e.last)||!e.last.length)e.last=["第1天 · 全家福（已编辑）","第3天 · 衣服在响（已编辑）","第5天 · 老屋，夏天（已编辑）"];
@@ -197,22 +198,57 @@ function epProof(n){const e=epGet();e.proof=clamp(e.proof+n,0,100);
   saveMeta(META);}
 function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
   const d=((PG||{}).events||{})[k]||{};
-  MSGS.push({t:"静置期",text:`【${d.name||k}】${d.body||""}`,sys:true});
-  toast(d.toast||"有什么被静置地改写了。");
+  const act=k==="e1"?"第一幕":k==="e2"?"第二幕":k==="e3"?"第三幕":"静置期";
+  epLogAdd(act+(d.name?" · "+d.name:""),(d.body||"")+(d.toast?`<div class="epnote">${d.toast}</div>`:""));
+  toast(act+" · "+(d.toast||"有什么被静置地改写了。"));
   if(k==="e2"){addOrig("合影 · 从未存过");setTimeout(showOrigFolder,1200);}
   if(k==="e3")setTimeout(epE3,900);
   if(S)render();}
 function epR(id,fallback){const r=((PG||{}).reality||{})[id];return Array.isArray(r)?pick(r):(r||fallback);}
+/* 静置期本地回执：每条都进消息中心，没人看也要说一遍 */
+function epLogAdd(t,x){const L=META.epLog=META.epLog||[];L.push({t,x,ts:Date.now(),read:0});while(L.length>80)L.shift();saveMeta(META);refreshUnread();}
+function unreadN(){let n=MSGS.filter(m=>!m.read).length;n+=(META.epLog||[]).filter(m=>!m.read).length;return n;}
+function refreshUnread(){const n=unreadN();
+  const tb=$("#tbMsg");if(tb)tb.classList.toggle("unread",n>0);
+  const b=$("#tbMsgN");if(b)b.textContent=n>0?String(n):"";
+  const ic=document.querySelector('#icons [data-msg="1"]');if(ic)ic.classList.toggle("unread",n>0);}
+/* 静置进度条：三幕刻度 + 还差什么 */
+function epBar(e){
+  const w=el("div","post epbar");const p=clamp(e.proof,0,100);
+  const pct=v=>Math.max(0,Math.min(100,Math.round(v/70*100)))+"%";
+  const e1=!!e.ev.e1,e2=!!e.ev.e2,e3=!!e.ev.e3;
+  let need="";
+  if(!e1)need=p>=15?"改一条文案——第一幕就会来。":("还差 "+Math.max(0,15-p)+"%，并改至少一条文案——第一幕会来。");
+  else if(!e2)need=!e.mut.people?(p>=40?"从合影里删掉一个人——第二幕在等这一下。":("还差 "+Math.max(0,40-p)+"%，并且从合影里删掉一个人——第二幕才会来。")):("还差 "+Math.max(0,40-p)+"%，第二幕会来。");
+  else if(!e3)need=p>=70?"静置期快走到头了。":("还差 "+Math.max(0,70-p)+"%，第三幕会来。");
+  else need="静置期走到头了。";
+  w.innerHTML=`<div class="epbarh"><span>静置进度 · 仅你可见</span><b>校对度 ${p}%</b></div>`+
+    `<div class="epbartrack"><i style="width:${pct(p)}"></i>`+
+    `<span class="epm${e1?" on":""}" style="left:21%">① 15</span>`+
+    `<span class="epm${e2?" on":""}" style="left:57%">② 40</span>`+
+    `<span class="epm${e3?" on":""}" style="left:100%">③ 70</span></div>`+
+    `<div class="epneed">${need}</div>`;
+  return w;}
 function renderPostg(){const f=$("#feed");if(!f)return;const sc=$("#echoWin .wbody"),sct=sc?sc.scrollTop:0;f.className="ep";f.innerHTML="";const e=epGet();
-  /* 热榜 */
+  /* 静置进度：三幕刻度 + 还差什么 */
+  f.appendChild(epBar(e));
+  /* 热榜 + 街景常驻 */
   if(PG&&PG.hot&&PG.hot.length){const h=el("div","post");
     const order=(e.hot&&e.hot.length===PG.hot.length)?e.hot:PG.hot.map((_,i)=>i);
+    e.hotSeen=e.hotSeen||{};e.hotSeen[PG.hot.map((_,i)=>i).join(",")]=1;
+    const scn=epR("hot"+((order[0]||0)+1),"街上没有人。");
     let html=`<div class="ph">城市热榜 · 点 ▲▼ 换位，街上会照着变</div>`;
     order.forEach((idx,pos)=>{html+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px;color:#cbd5e0"><span>${pos+1}. ${PG.hot[idx].t}</span><span style="color:#7f8b99"><span class="mini hotmv" data-p="${pos}" data-d="-1">▲</span>&nbsp;<span class="mini hotmv" data-p="${pos}" data-d="1">▼</span></span></div>`;});
+    html+=`<div class="hotscene">街上：${scn}</div>`;
     h.innerHTML=html;f.appendChild(h);
     h.querySelectorAll(".hotmv").forEach(b=>b.onclick=()=>{const p=+b.dataset.p,d=+b.dataset.d,o=[...order];
       if(p+d<0||p+d>=o.length)return;[o[p],o[p+d]]=[o[p+d],o[p]];
-      e.hot=o;saveMeta(META);toast(epR("hot"+(o[p]+1),"街景顺着榜单挪了挪。"));epProof(3);renderPostg();});
+      const key=o.join(",");e.hot=o;
+      if(e.hotSeen[key]){saveMeta(META);toast("你已经这样改过了。街景没变。");renderPostg();return;}
+      e.hotSeen[key]=1;e.stat.hot=(e.stat.hot||0)+1;saveMeta(META);
+      const scn2=epR("hot"+((o[0]||0)+1),"街景顺着榜单挪了挪。");
+      epLogAdd("静置期 · 换榜",`你把热榜换了位，榜首是「${PG.hot[o[0]].t}」。<br>街上：${scn2}`);
+      toast(scn2);epProof(3);renderPostg();});
   }
   /* 陌生人帖子 */
   (PG?PG.feed:[]).forEach(po=>{const d=el("div","post");
@@ -233,10 +269,13 @@ function renderPostg(){const f=$("#feed");if(!f)return;const sc=$("#echoWin .wbo
     lp.forEach((t,i)=>{const gone=e.del.includes(i);html+=`<div style="padding:5px 0;font-size:13px;color:${gone?"#5a6678":"#cbd5e0"};${gone?"text-decoration:line-through":""}">${t}<span class="mini pdel" data-i="${i}" style="float:right;color:#7f8b99">${gone?"已删除":"删除"}</span></div>`;});
     h.innerHTML=html;f.appendChild(h);
     h.querySelectorAll(".pdel").forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(e.del.includes(i))return;
-      e.del.push(i);saveMeta(META);addOrig("动态 · "+String(lp[i]).slice(0,12));toast(epR("del","删掉了。没有回响。"));epProof(5);renderPostg();});
+      e.del.push(i);e.stat.del=(e.stat.del||0)+1;saveMeta(META);addOrig("动态 · "+String(lp[i]).slice(0,12));
+      const rl=epR("del","删掉了。没有回响。");
+      epLogAdd("静置期 · 删动态",`你删掉了「${lp[i]}」。那一行还在原地，只是划掉了。<br>${rl}`);
+      toast(rl);epProof(5);renderPostg();});
   }
   const note=el("div","empty");note.style.marginTop="10px";
-  note.innerHTML=`见证数 0 · 校对度 ${e.proof}%<br>改文案、换热榜、删动态、从合照里删人，都会让它涨；满 70 静置期走到头。<br>这里只有你。改动不会消失，也不会传开。`;
+  note.innerHTML=`见证数 0 · 校对度 ${e.proof}%<br>改文案、换热榜、删动态、从合照里删人，都会让它涨；满 70 静置期走到头。<br>每次改动，消息中心都会多一条只有你能看见的回执。<br>这里只有你。改动不会消失，也不会传开。`;
   f.appendChild(note);renderFinNote();if(sc)sc.scrollTop=sct;}
 function editPost(po){const e=epGet();
   const cur=e.feed[po.id]||po.text;
@@ -245,8 +284,10 @@ function editPost(po){const e=epGet();
     if(r==="bad"){toast(pick((PG&&PG.refuse)||["该内容不在本地词库内。"]));return;}
     if(r==="weird"){toast(pick((PG&&PG.weird)||["无法校验。"]));return;}
     if(v===cur){toast("没有改动。");return;}
-    e.feed[po.id]=v;e.mut[po.id]=1;saveMeta(META);
-    toast(epR(po.id,"世界顺着你的字长了一下。"));epProof(6);renderPostg();};
+    e.feed[po.id]=v;e.mut[po.id]=1;e.stat.edit=(e.stat.edit||0)+1;saveMeta(META);
+    const rl=epR(po.id,"世界顺着你的字长了一下。");
+    epLogAdd("静置期 · 改文案",`你把「${po.who}」的帖子改成了：<br>「${v}」<br>世界跟着改了：${rl}`);
+    toast(rl);epProof(6);renderPostg();};
   const cands=cs.map((c,i)=>`<button class="pgch${c.t===cur?" cur":""}" data-i="${i}"><span class="tag">${c.k||"挑一句"}</span>${c.t}</button>`).join("");
   openModal({head:`改文案 · ${po.who}`,
     body:`<div style="font-size:12px;color:#8b95a5;margin-bottom:8px">从下面挑一句贴上去，或者自己写。点下去，评论区就会跟着换一套说法。</div>`+
@@ -268,7 +309,11 @@ function savePG(){const st=curPend();
   const gone=st.erased.filter(id=>PEOPLE[id]);
   if(gone.length){e.mut.people=1;gone.forEach(id=>addOrig((PHOTOS[S.cur]||{}).cap+" · "+PEOPLE[id].name));
     toast("合影里的人安静地退场了。原始版本已归档。");}
-  epProof(gone.length?8:4);
+  e.stat.save=(e.stat.save||0)+1;
+  e.svSeen=e.svSeen||{};const first=!e.svSeen[S.cur];e.svSeen[S.cur]=1;
+  if(first)epProof(gone.length?8:4);else epProof(1);
+  const cap=(PHOTOS[S.cur]||{}).cap||"这张图";
+  epLogAdd("静置期 · 保存",`你把「${cap}」改了一版${gone.length?"，删掉了 "+gone.map(id=>PEOPLE[id].name).join("、"):""}。<br>${first?"这一版只写进了本地。":"这一版你已经改过了，校对度只多了一点。"}`);
   finChaosTick("conflict");
   S.pend=null;save();render();}
 /* 终章混沌三拍：spread（发布尝试）/ conflict（保存）/ invert（校对度自跳） */
@@ -286,7 +331,7 @@ function epDeskSync(){if(!epOn())return;
   const e0=epGet();
   if(!e0.hinted){e0.hinted=1;saveMeta(META);
     MSGS.push({t:"第 7 个结局之后",text:"结局记录.txt 多了一行没署名的字：<br>「只剩一个人能改现实了。剩下的人，只剩现实。」<br>打开编辑软件。这一次，没有观众。",sys:true});
-    const n=$("#msgN");if(n)n.textContent=MSGS.filter(m=>!m.read).length;
+    refreshUnread();
     const tm=$("#tbMsg");if(tm)tm.classList.add("active");
     setTimeout(()=>toast("消息中心亮了一下。"),1200);}
   const tb=document.querySelector("#ed .tbar");
@@ -407,6 +452,10 @@ function finReset(){const e=epGet();if(!e.done)return;
   e.fin=null;["c_spread","c_conflict","c_invert"].forEach(k=>{delete e.ev[k];});delete e.ev.f0;e.finClosing=0;
   ((PG&&PG.queue)||[]).forEach(q=>{delete e.seen[q.qid];if(q.stranger)delete e.seen["s_"+q.stranger];});/* 修复：陌生人标记也要清，否则下一轮 delta 到不了 3，同步流永不触发 */
   saveMeta(META);finSeed();finBadge();}
+/* 仅你可见 · 结算：只列操作，不评分，不叫结局 */
+function openFinSummary(fe){const e=epGet(),s=e.stat||{};
+  const rows=`改了 ${s.edit||0} 条文案<br>换了 ${s.hot||0} 次热榜<br>删了 ${s.del||0} 条动态<br>保存了 ${s.save||0} 张图<br><br>见证数：0 · 校对度 ${e.proof}%`;
+  openModal({head:"静置 · 仅你可见 · 结算",body:`<div style="font-size:12.5px;color:#8b95a5;line-height:1.9;font-family:monospace">${rows}</div><div style="height:1px;background:#cbd5e0;margin:14px 0"></div><div style="font-size:13px;color:#2d3748;line-height:1.9;white-space:pre-wrap">${(fe&&fe.text)||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}],foot:(fe&&fe.popup)||""});}
 function epE3(){
   const ph=pick((PG&&PG.autocopy)||["你上次说等大家都"]);
   let iv=0,ended=false;
@@ -416,7 +465,7 @@ function epE3(){
     const e=epGet();e.done=1;saveMeta(META);
     finSeed();finBadge();finChaosTick("conflict");/* 幕3冲突拍：第三幕落定后才成立 */
     const fe=(PG&&PG.final_entry)||{};
-    setTimeout(()=>openModal({head:"静置 · 仅你可见",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${fe.text||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:closeModal}],foot:fe.popup||""}),700);};
+    setTimeout(()=>openFinSummary(fe),700);};
   openModal({head:"回声 Echo · 无观众之演",
     body:`<div style="font-size:12px;color:#8b95a5;margin-bottom:6px">${(((PG||{}).events||{}).e3||{}).toast||"文案框里有字，不是你打的。"}</div><textarea id="e3t" readonly rows="3" style="width:100%;background:#0f141b;color:#cbd5e0;border:1px solid #2a3140;border-radius:6px;padding:8px;font:14px/1.6 monospace;resize:none"></textarea>`,
     btns:[{t:"发 布",cls:"primary",fn:()=>finishE3()}]});
@@ -474,7 +523,7 @@ function publish(){if(S.ending)return;if(epOn()){toast("发布通道已离线。
   S.vars.spread=clamp(S.vars.spread+Math.log2(post.likes)+S.vars.spread*0.25+16,0,100);
   S.vars.net=clamp(S.vars.net+8,0,100);
   if(!S.flags.pubDay)S.flags.pubDay=S.day;
-  if(!S.flags.wmSeen){S.flags.wmSeen=1;MSGS.push({t:`第${S.day}天`,text:"评论区第一条留言不是夸照片的：\"上面那个下载地址是真的吗？\"",sys:true});const n=$("#msgN");n.textContent=MSGS.filter(m=>!m.read).length;$("#tbMsg").classList.add("active");}
+  if(!S.flags.wmSeen){S.flags.wmSeen=1;MSGS.push({t:`第${S.day}天`,text:"评论区第一条留言不是夸照片的：\"上面那个下载地址是真的吗？\"",sys:true});refreshUnread();$("#tbMsg").classList.add("active");}
   if(!S.flags.firstPub){S.flags.firstPub=1;pushEvent("publish_first");}
   else if(S.posts.length>=3&&!S.flags.pubMany){S.flags.pubMany=1;pushEvent("publish_many");}
   if(post.likes>1500&&!S.flags.viral){S.flags.viral=1;pushEvent("post_viral");}
@@ -504,7 +553,7 @@ function pushEvent(key){
   if(!EVT[key]||S.seenEvents[key+"_"+S.day])return;
   S.seenEvents[key+"_"+S.day]=1;
   MSGS.push({t:`第${S.day}天`,text:EVT[key],sys:false});
-  const n=$("#msgN");n.textContent=MSGS.filter(m=>!m.read).length;
+  refreshUnread();
   $("#tbMsg").classList.add("active");
 }
 function pushDaily(){
@@ -521,11 +570,16 @@ function pushDaily(){
 }
 function renderMsg(){
   const f=$("#msgList");f.innerHTML="";
-  MSGS.forEach(m=>{if(m.t==="回信")return;const b=el("div","bub"+(m.sys?" sys":""));b.innerHTML=`<span class="t">${m.t}</span>${m.text}`;f.appendChild(b);m.read=true;});
+  const vis=isVis($("#msg"));
+  MSGS.forEach(m=>{if(m.t==="回信")return;const b=el("div","bub"+(m.sys?" sys":""));b.innerHTML=`<span class="t">${m.t}</span>${m.text}`;f.appendChild(b);if(vis)m.read=true;});
+  const EP=META.epLog||[];
+  if(EP.length){const h=el("div","fin-mail-head",`<span style="font:11px monospace;color:#f6ad55">静置期 · 只有你能看见 ${EP.length} 条</span>`);h.style.cssText="margin:12px 0 6px;padding-top:10px;border-top:1px dashed #4a5a6a";f.appendChild(h);
+    EP.slice().reverse().forEach(m=>{const b=el("div","bub sys"+(m.read?"":" epnew"));b.innerHTML=`<span class="t">${m.t}</span>${m.x}${m.read?"":'<div class="epnewtag">新</div>'}`;f.appendChild(b);if(vis)m.read=1;});}
   if((META.finMail||[]).length){const h=el("div","fin-mail-head",`<span style="font:11px monospace;color:#f6ad55">回信 · 已存档 ${META.finMail.length} 封</span>`);h.style.cssText="margin:12px 0 6px;padding-top:10px;border-top:1px dashed #4a3a2a";f.appendChild(h);
     META.finMail.forEach(t=>{const b=el("div","bub sys");b.innerHTML=`<span class="t">回信</span>${t}`;f.appendChild(b);});}
-  const unread=MSGS.filter(m=>m.sys).length===0?0:0;
-  $("#msgN").textContent="";$("#tbMsgN").textContent="";
+  if(vis)saveMeta(META);
+  const mn=$("#msgN");if(mn)mn.textContent=String(unreadN());
+  refreshUnread();
 }
 
 /* ---------- 保存流程 ---------- */
@@ -717,7 +771,7 @@ const WTB={ed:"tbEd",echoWin:"tbEcho",msg:"tbMsg"};
 function front(w){w.style.zIndex=++zTop.n;}
 function normalize(w){const r=w.getBoundingClientRect();w.style.left=r.left+"px";w.style.top=r.top+"px";w.style.right="auto";w.style.bottom="auto";}
 function initWin(id){const w=$(id);w.addEventListener("pointerdown",e=>{if(!e.target.closest("button"))front(w);},true);}
-function openWin(id){const w=$(id);w.classList.remove("hidden");w.style.display="flex";front(w);const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.add("active");if(id==="#ed"){const d=document.querySelector("#tbEd .dot");if(d)d.remove();}}
+function openWin(id){const w=$(id);w.classList.remove("hidden");w.style.display="flex";front(w);const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.add("active");if(id==="#ed"){const d=document.querySelector("#tbEd .dot");if(d)d.remove();}if(id==="#msg")renderMsg();}
 function closeWin(id){const w=$(id);w.classList.add("hidden");w.style.display="";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
 function minWin(id){const w=$(id);w.style.display="none";const tb=$("#"+WTB[id.slice(1)]);if(tb)tb.classList.remove("active");if(id==="#ed")save();}
 function isVis(w){return !w.classList.contains("hidden")&&w.style.display!=="none";}
@@ -760,7 +814,7 @@ function buildDesk(){
     ic.appendChild(d);return d;};
   mk("🖼","编辑软件 v2.3.1",()=>{openWin("#ed");render();});
   mk("◉","回声 Echo",()=>openWin("#echoWin"));
-  mk("💬","消息中心",()=>openWin("#msg"));
+  const msgIc=mk("💬","消息中心",()=>openWin("#msg"));msgIc.dataset.msg="1";
   mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
   mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
   const logIc=mk("📃","结局记录.txt",showEndLog);logIc.dataset.log="1";
@@ -889,6 +943,6 @@ window.addEventListener("DOMContentLoaded",()=>{
   /* 真·结局一次性提示：全部收录后，消息中心多一行没署名的字 */
   if(trueOK()&&!META.trueSeen){META.trueSeen=1;saveMeta(META);
     MSGS.push({t:"所有名字之后",text:"结局记录.txt 的末尾多了一个 ✦。没有署名。点开看看最后一张图。",sys:true});
-    const n=$("#tbMsgN");if(n)n.textContent=MSGS.filter(m=>!m.read).length;
+    refreshUnread();
     const tm=$("#tbMsg");if(tm)tm.classList.add("active");}
 });

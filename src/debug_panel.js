@@ -15,7 +15,7 @@
     if(S)L.push("S: day:"+S.day+" ending:"+S.ending+" posts:"+S.posts.length+"  "+["spread","keep","distort","fam","frn","net"].map(k=>k+Math.round(S.vars[k])).join(" "));
     else L.push("S: null（未开局）");
     return L.join("\n");};
-  B("集齐7结局",()=>{END_ORDER.forEach(id=>{if(!META.found[id])META.found[id]=Date.now()});saveMeta(META);refreshLogIcon();});
+  B("集齐全部结局",()=>{END_ORDER.forEach(id=>{if(!META.found[id])META.found[id]=Date.now()});saveMeta(META);refreshLogIcon();});
   B("解锁后日谈",()=>{const e=epGet();e.unlocked=1;e.active=1;saveMeta(META);epDeskSync();finSeed();finBadge();});
   B("暂停/恢复静置",()=>{const e=epGet();if(!e.unlocked){alert("未解锁");return;}e.active=e.active===0?1:0;saveMeta(META);
     if(e.active){epDeskSync();finSeed();finBadge();}else{document.querySelectorAll("#icons [data-orig],#icons [data-fin]").forEach(x=>x.remove());}});

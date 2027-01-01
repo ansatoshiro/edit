@@ -130,7 +130,7 @@ html,body{height:100%;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",s
 #boot .prog i{display:block;height:100%;width:0;background:var(--acc);transition:width 1s linear}
 #boot .st{color:#7f8b9c;font-size:12.5px;height:18px}
 #boot button{display:none}
-#ending{position:absolute;inset:0;background:#000;color:#d8dde5;z-index:350;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 2.5s;pointer-events:none}
+#ending{position:absolute;inset:0;background:#000;color:#d8dde5;z-index:89999;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 2.5s;pointer-events:none}/* 层级抬高：窗口 z 随点击单调递增，原来 350 会被窗户盖住，结算画面弹了也看不见 */
 #ending.on{opacity:1;pointer-events:auto}
 #ending .inner{max-width:620px;padding:40px;text-align:center}
 #ending .etag{font-size:12px;letter-spacing:6px;color:#5f6b7a;margin-bottom:18px}

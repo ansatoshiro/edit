@@ -426,8 +426,6 @@ function epProof(n){const e=epGet();e.proof=clamp(e.proof+n,0,100);
   if(!e.ev.e1&&e.proof>=15&&Object.keys(e.feed).length)epEvent("e1");
   if(!e.ev.e2&&e.proof>=40&&e.mut.people)epEvent("e2");
   if(!e.ev.e3&&e.ev.e1&&e.ev.e2&&e.proof>=70)epEvent("e3");
-  const fe=((PG||{}).events||{}).f0||{};
-  if(e.done&&!e.ev.f0&&e.fin&&(e.fin.handled||[]).length>=((fe.need)||3))epEvent("f0");/* 修复：同上，按 handled 计数 */
   if(e.done&&e.fin&&!e.fin.done&&Math.random()<0.18){e.proof=clamp(e.proof+(Math.random()<0.5?-3:4),0,100);saveMeta(META);finChaosTick("invert");}
   saveMeta(META);}
 function epEvent(k){const e=epGet();if(e.ev[k])return;e.ev[k]=1;saveMeta(META);
@@ -551,11 +549,11 @@ function finSeed(){const e=epGet();
   saveMeta(META);finBadge();}
 function finBadge(){const ic=document.querySelector("#icons");if(!ic)return;
   let b=ic.querySelector("[data-fin]");const e0=epGet();const f=e0.done?e0.fin:null;const n=f&&f.queue?f.queue.length:0;
-  if(!e0.done||!n||f.done){if(b)b.remove();return;}
+  if(!e0.done||!f||f.done){if(b)b.remove();return;}/* 队列清空也不再移除：玩家还要从里点收束按钮 */
   if(!b){b=el("div","icon",'<div class="im">📥</div><small>待办队列</small>');b.dataset.fin="1";
     b.onclick=()=>{if(!isTouch())return;openFinQueue();};b.ondblclick=()=>{if(!isTouch())openFinQueue();};
     ic.appendChild(b);}
-  b.querySelector("small").textContent=`待办队列${n?` (${n})`:""}`;}
+  b.querySelector("small").textContent=`待办队列${n?` (${n})`:" · 收束"}`;}
 function finThumb(qid){const q=((PG&&PG.queue)||[]).find(x=>x.qid===qid)||{};
   const cv=document.createElement("canvas");cv.width=420;cv.height=315;const c=cv.getContext("2d");
   (PHOTOS[q.pid]||PHOTOS.p5).bg(c);c.fillStyle="rgba(10,12,16,.65)";c.font="10px monospace";
@@ -569,35 +567,51 @@ function finTreat(q0,choice){const e=epGet(),f=finGet();const q=q0;
   toast(choice==="give"?"原样归还。它没有变化，这很难得。":choice==="edit"?"按你的意愿改过了。原始版本已归档。":"水印抹掉了。图还在，来源没了。");
   if(choice==="edit"){const q2=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};if(q2.pid){S.cur=q2.pid;S.pend=null;if(S.vars)openWin("#ed");render();}}
   if((f.handled||[]).length>=3)setTimeout(finReveal,1400);}/* 修复：用 handled 计数触发，不再依赖 delta（旧存档 delta 可能残留为 0） */
-function finReveal(){const e=epGet();if(e.ev.f0)return;e.ev.f0=1;saveMeta(META);
+function finReveal(){const e=epGet(),f=finGet();if(f.revealed||f.done)return;/* 用 fin.revealed 去重：以前靠 ev.f0，会被 epProof 提前置位后直接 return，只剩一条 toast */
+  f.revealed=1;e.ev.f0=1;saveMeta(META);
   const d=((PG&&PG.events)||{}).f0||{};
   mailPush(`【${d.name||"同步流"}】${d.body||""}`);toast(d.toast||"同步流里出现了数据。");
-  let chainStarted=false;/* 兜底：链只依赖一次点击太脆，弹窗被顶掉/玩家切走也要能走完 */
-  const runChain=()=>{if(chainStarted)return;chainStarted=true;clearTimeout(fb);const e2=epGet();
-    if(!e2.fin||e2.fin.done)return;
-    ["spread","conflict","invert"].filter(k=>!e2.ev["c_"+k]).forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));};
-  /* 兜底只在"同步流弹窗还挂着且没人点"时生效：玩家点过/弹窗已不在，就不能再去关别的弹窗（会误关后面的安装窗→卡死） */
-  const syncShown=()=>{const h=document.querySelector(".modal-mask .mhead");return !!h&&h.textContent.indexOf(d.name||"同步流")>=0;};
-  const fb=setTimeout(()=>{if(chainStarted)return;if(syncShown())closeModal();runChain();},15000);
-  setTimeout(()=>openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,btns:[{t:"知道了",cls:"ghost",fn:()=>{clearTimeout(fb);closeModal();runChain();}}]}),900);
-  if(S)render();}
-function openFinQueue(){const f=finGet();if(!f.queue.length){toast("队列空了。该来的会自己来。");return;}
+  setTimeout(showSyncModal,900);if(S)render();}
+/* 同步流确认窗：玩家点过「知道了」才把 fin.syncAck 置位 → 队列里那个收束按钮才可点 */
+function showSyncModal(){const e=epGet(),f=finGet();if(!f||f.done)return;
+  const d=((PG&&PG.events)||{}).f0||{};
+  openModal({head:d.name||"同步流",body:`<div style="font-size:13px;color:#cbd5e0;line-height:1.9;white-space:pre-wrap">${(((PG||{}).reality)||{}).f0_body||d.body||""}</div>`,
+    btns:[{t:"知道了",cls:"ghost",fn:()=>{const f2=finGet();f2.syncAck=1;saveMeta(META);closeModal();
+      toast("待办队列里多了一个按钮。");setTimeout(openFinQueue,500);}}]});}
+function openFinQueue(){const e=epGet(),f=finGet();if(!e.done||f.done)return;
   const rows=f.queue.map(q=>{const it=((PG&&PG.queue)||[]).find(x=>x.qid===q.qid)||{};const st=((PG&&PG.strangers)||{})[it.stranger]||{};
     return `<div class="post" style="margin-bottom:10px"><div class="ph">${it.who||"陌生人"} · 第 ? 天 · ${it.text||""}</div>
     <img src="${finThumb(q.qid)}" style="display:block;width:100%;border-radius:6px;margin:6px 0">
     <div style="font-size:11px;color:#5a6678;padding:0 2px 4px">${st.nick?`${st.nick} · EXIF ${st.exif_time||""}`:""}</div>
     <div class="acts"><span class="mini fq" data-q="${q.qid}" data-c="give">原样归还</span><span class="mini fq" data-q="${q.qid}" data-c="edit">按我意愿改</span><span class="mini fq" data-q="${q.qid}" data-c="strip">抹掉水印</span></div>
     ${st.reveal?`<div style="font-size:11px;color:#f6ad55;padding:4px 2px 0">${st.reveal}</div>`:""}</div>`;}).join("");
-  openModal({head:"待办队列 · 仅你可见",body:rows+finBars(),btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"三种动作都会被记下来。"});
+  let tail="";
+  if(!f.queue.length){/* 三条都处理完了：给出收束按钮，必须先在同步流里点过「知道了」才可用 */
+    const ack=!!f.syncAck;
+    tail=`<div class="post" style="margin-top:4px"><div class="ph">队列 · 已清空</div><div style="padding:8px 10px;font-size:12px;color:#8b95a5;line-height:1.85">${ack?"它已经同步完了。剩下的，只差最后一步。":(f.revealed?"先把同步流那条消息看完、点过「知道了」，这个按钮才会亮。":"它正在同步……那条消息马上会自己弹出来。")}</div><div style="padding:0 10px 10px">${ack?'<button class="btn primary" id="finGo">让它装回来</button>':'<button class="btn" id="finGo" disabled style="opacity:.4;cursor:not-allowed">让它装回来</button>'+(f.revealed?' <button class="btn ghost" id="finRe">再看同步流</button>':'')}</div></div>`;
+  }
+  openModal({head:"待办队列 · 仅你可见",body:rows+tail+finBars(),btns:[{t:"关闭",cls:"ghost",fn:closeModal}],foot:"三种动作都会被记下来。处理完会留在这里，不用回桌面。"});
   document.querySelectorAll(".modal-mask .fq").forEach(b=>b.onclick=()=>{const q=b.dataset.q,c=b.dataset.c;
-    const it=f.queue.find(x=>x.qid===q);if(!it)return;closeModal();finTreat(it,c);});}
+    const it=f.queue.find(x=>x.qid===q);if(!it)return;
+    finTreat(it,c);if(finGet().done)return;openFinQueue();});/* 处理完一条 → 仍留在队列里，继续处理下一条 */
+  const go=$("#finGo");const f2=finGet();
+  if(go&&f2.syncAck&&!go.hasAttribute("disabled"))go.onclick=()=>finGoClick();
+  const re=$("#finRe");if(re)re.onclick=()=>{closeModal();showSyncModal();};}
+/* 收束按钮：必须在同步流点过「知道了」之后才可触发；点下后补齐扰动并进入白屏→安装窗→结局判定 */
+function finGoClick(){const e=epGet(),f=finGet();if(f.done)return;
+  if(!f.syncAck){toast("先把同步流那条消息看完、点过「知道了」。");return;}
+  closeModal();
+  const missing=["spread","conflict","invert"].filter(k=>!e.ev["c_"+k]);
+  if(missing.length)missing.forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));
+  else setTimeout(finClose,600);}
 function finBars(){const f=finGet(),t=f.tend,total=t.give+t.edit+t.strip;
   if(total<3)return `<div style="font-size:11px;color:#5a6678;margin-top:4px">倾向图谱 · 样本不足（${total}/3）</div>`;
   const bar=(lab,v)=>`<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#8b95a5;margin-top:4px"><span style="width:34px">${lab}</span><div style="flex:1;height:6px;background:#1c242e;border-radius:3px"><div style="width:${Math.round(v/total*100)}%;height:6px;background:#f6ad55;border-radius:3px"></div></div></div>`;
   return `<div style="margin-top:8px">倾向图谱</div>${bar("归还",t.give)}${bar("改动",t.edit)}${bar("抹除",t.strip)}`;}
 function renderFinNote(){const f=$("#feed");if(!f||!epOn())return;const fn=document.querySelector(".fin-note");if(fn)fn.remove();
-  const e0=epGet();if(!e0.done||!e0.fin||!e0.fin.queue.length||e0.fin.done)return;
-  const box=el("div","post fin-note");box.style.marginTop="10px";box.innerHTML=`<div class="ph">待办队列 · ${finGet().queue.length} 条未处理</div><div style="padding:8px 10px"><button class="btn primary" id="finOpen">打开队列</button></div>`;
+  const e0=epGet();if(!e0.done||!e0.fin||e0.fin.done)return;
+  const _n=e0.fin.queue.length;
+  const box=el("div","post fin-note");box.style.marginTop="10px";box.innerHTML=`<div class="ph">待办队列 · ${_n?`${_n} 条未处理`:"已清空"}</div><div style="padding:8px 10px"><button class="btn primary" id="finOpen">${_n?"打开队列":"查看收束"}</button></div>`;
   f.appendChild(box);const b=$("#finOpen");if(b)b.onclick=openFinQueue;}
 function finEnding(){const e=epGet(),f=finGet(),t=f.tend;
   const ids=["零度","原主","橡皮","落款","同栏"];let hit=null;
@@ -663,12 +677,8 @@ function finClose(){const e=epGet();if(e.finClosing)return;e.finClosing=1;saveMe
 function finResume(){const e=epGet();if(!epOn()||!e.done||!e.fin)return;
   if(e.fin.done&&e.finEnd){setTimeout(()=>showFinEnding(e.finEnd,false),700);return;}
   if(e.finClosing&&!e.fin.done){e.finClosing=0;saveMeta(META);setTimeout(finClose,900);return;}
-  /* 修复：队列已点完但结算链被刷新/切窗打断——载入后从断点自动续上 */
-  if(!e.fin.done&&(e.fin.handled||[]).length>=3){
-    if(!e.ev.f0){setTimeout(finReveal,900);return;}/* 同步流还没放 → 补放 */
-    const missing=["spread","conflict","invert"].filter(k=>!e.ev["c_"+k]);
-    if(missing.length){missing.forEach((k,i)=>setTimeout(()=>finChaosTick(k),900*i));return;}/* 扰动缺哪个补哪个，补齐自动进白屏 */
-    setTimeout(finClose,900);}/* 扰动已齐 → 继续结算 */
+  /* 队列已点完但同步流还没放出来（刷新/切窗打断）→ 补放同步流窗；后续由玩家在队列里点收束按钮推进，不再自动跑完 */
+  if(!e.fin.done&&(e.fin.handled||[]).length>=3&&!e.fin.revealed){setTimeout(finReveal,900);}
 }
 
 /* ---------- Echo ---------- */
@@ -967,8 +977,7 @@ function buildDesk(){
   mk("🗑","回收站",()=>{toast("回收站是空的。<br>……不对，有些东西连回收站都不记得了。");});
   mk("💻","我的电脑",()=>toast("磁盘使用率 97%。<br>相册正在吞噬其他文件。"));
   const logIc=mk("📃","结局记录.txt",showEndLog);logIc.dataset.log="1";
-  if(epOn()&&epGet().done)finSeed();/* 旧存档自愈后，桌面加载即补出待办队列 */
-  const _fe=epGet();if(epOn()&&_fe.done&&_fe.fin&&_fe.fin.queue.length)mk("📥","待办队列",openFinQueue);
+  if(epOn()&&epGet().done)finSeed();/* 旧存档自愈后，桌面加载即补出待办队列（图标由 finBadge 统一维护，避免重复建两个） */
   refreshLogIcon();
   if(epOn())epDeskSync();
 }
